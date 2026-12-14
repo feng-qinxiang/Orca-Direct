@@ -1,3 +1,4 @@
+import { RealComposer } from '@/components/native-chat/tools/tasks/dock/worker-dock-stack-fixture'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { NativeChatDirectProviderPicker } from '@/components/native-chat/pane/dock/NativeChatDirectProviderPicker'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -52,7 +53,9 @@ export const conversation = defineFixture({
         agent="claude"
         working={false}
         visible
-      />
+      >
+        <RealComposer />
+      </NativeChatDirectProviderPicker>
     </ConfirmationDialogContext.Provider>
   )
 })

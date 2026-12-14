@@ -1,3 +1,6 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { matchesSettingsSearch } from '../search/settings-search'
+import { getDirectSearchEntries } from './accounts-direct-search'
 import { DirectModelRows } from './DirectModelRows'
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,6 +27,15 @@ const empty: DirectDraft = {
   agents: ['claude', 'codex'],
   auth: 'bearer',
   models: []
+}
+
+export function LocalDirectProfiles({ searchQuery }: { searchQuery: string }) {
+  const api = window.api?.directProfiles
+  return api &&
+    !isWebClientLocation() &&
+    matchesSettingsSearch(searchQuery, getDirectSearchEntries()) ? (
+    <DirectProfilesSection api={api} />
+  ) : null
 }
 
 export function DirectProfilesSection({
@@ -277,10 +289,10 @@ export function DirectProfilesSection({
           {error}
         </p>
       )}
-      {state && (
+      {state && state.profiles.length > 0 && !draft && (
         <DirectModelRows
           state={state}
-          disabled={busy || !!draft}
+          disabled={busy}
           select={(agent, selection) => void update(api.select(agent, selection))}
         />
       )}

@@ -1,3 +1,4 @@
+import { directVersion } from '../../../../../shared/updater/release-channel'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -21,6 +22,7 @@ import { UpdateStatusRow } from './UpdateStatusRow'
 import { getUpdateStatusRowModel } from './update-status-row-model'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
+import { getCheckForUpdatesSearchEntry } from './updates-search'
 
 export function GeneralUpdateSettingsSection({
   headerAction
@@ -128,7 +130,11 @@ export function GeneralUpdateSettingsSection({
   return (
     <SettingsGroup
       key="updates"
-      title={t('settings.general.about.title', 'Orca Updates')}
+      title={
+        directVersion(appVersion)
+          ? t('settings.general.about.directTitle', 'Orca Direct updates · GitHub Releases')
+          : t('settings.general.about.title', 'Orca Updates')
+      }
       action={
         // The header sits 4px in; this lines a ghost action's text up with the rows' 20px right edge.
         headerAction ? <div className="pe-2">{headerAction}</div> : undefined
@@ -136,7 +142,7 @@ export function GeneralUpdateSettingsSection({
       onHeaderClick={(event) => {
         // Only the title reveals channels; an Option-click on the header's Star must stay a star.
         const onAction = event.target instanceof Element && event.target.closest('button')
-        if (event.altKey && !onAction) {
+        if (event.altKey && !onAction && !directVersion(appVersion)) {
           setChannelSwitcherRevealed((revealed) => !revealed)
         }
       }}
@@ -150,7 +156,7 @@ export function GeneralUpdateSettingsSection({
           'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
           'Check for app updates and install a newer Orca version.'
         )}
-        keywords={['about', 'update', 'version', 'release notes', 'download']}
+        keywords={getCheckForUpdatesSearchEntry().keywords}
         forceVisible={showAllRows}
       >
         <UpdateStatusRow

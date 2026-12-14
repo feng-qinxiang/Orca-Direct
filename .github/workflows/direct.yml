@@ -15,7 +15,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      ORCA_LOCAL_BUILD_VERSION: 1.4.309-local.direct.4
+      ORCA_LOCAL_BUILD_VERSION: 1.4.310-local.direct.5
       ORCA_COMPUTER_MACOS_SIGN_IDENTITY: '-'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       NODE_OPTIONS: --max-old-space-size=6144
@@ -33,7 +33,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C mobile install --frozen-lockfile
       - name: Test provider routing and protocol conversion
-        run: pnpm test src/main/endpoint-profiles/ --maxWorkers=2
+        run: pnpm test src/main/endpoint-profiles/ src/main/updater/releases/direct-release.test.ts --maxWorkers=2
       - run: pnpm run build:desktop
       - run: pnpm run build:native
       - run: pnpm run ensure:electron-runtime

@@ -1,3 +1,4 @@
+import { directVersion } from '../../../../../shared/updater/release-channel'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,6 +19,7 @@ import {
   getAutomaticUpdatesSettingCopy
 } from './automatic-updates-copy'
 import { resolveAutomaticUpdatesSettingState } from './automatic-updates-setting-state'
+import { getAutomaticUpdatesSearchEntry } from './updates-search'
 import { appStoreActions } from '@/store/actions'
 
 export function AutomaticUpdatesSetting({
@@ -36,9 +38,15 @@ export function AutomaticUpdatesSetting({
   const [saving, setSaving] = useState(false)
   const { title, description } = getAutomaticUpdatesSettingCopy(t)
 
-  const { teamDisabled, teamForced, teamMinimumRequired, effectiveMode } =
-    resolveAutomaticUpdatesSettingState(mode, teamPolicy, appVersion)
+  const direct = Boolean(directVersion(appVersion))
+  const {
+    teamDisabled,
+    teamForced,
+    teamMinimumRequired,
+    effectiveMode: configured
+  } = resolveAutomaticUpdatesSettingState(mode, teamPolicy, appVersion)
 
+  const effectiveMode = direct && configured === 'auto' ? 'notify' : configured
   function selectMode(next: AutomaticUpdateMode): void {
     if (next === effectiveMode || (next === 'off' && teamMinimumRequired)) {
       return
@@ -58,7 +66,7 @@ export function AutomaticUpdatesSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={['update', 'automatic', 'behavior', 'disable', 'off', 'manual', 'check', 'install']}
+      keywords={getAutomaticUpdatesSearchEntry().keywords}
       forceVisible={forceVisible}
     >
       {/* What the chosen mode does is a tooltip, so the row stays one line: hovering the label or
@@ -100,7 +108,9 @@ export function AutomaticUpdatesSetting({
                     ariaLabelledBy={labelId}
                     ariaDescribedBy={descriptionId}
                     size="sm"
-                    options={AUTOMATIC_UPDATE_MODES.map((option) => ({
+                    options={AUTOMATIC_UPDATE_MODES.filter(
+                      (option) => !direct || option !== 'auto'
+                    ).map((option) => ({
                       value: option,
                       label: getAutomaticUpdateModeLabel(option, t),
                       disabled:

@@ -1,3 +1,6 @@
+import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { NativeChatDirectProviderPicker } from '../pane/dock/NativeChatDirectProviderPicker'
+import type { DirectChat } from '../../../../../shared/agent-accounts/direct-profiles'
 import { useRef } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
@@ -23,6 +26,7 @@ import {
 type Scene = {
   /** The worker island's list open instead of its folded pill. */
   open?: boolean
+  direct?: boolean
   /** A question card stands in for the composer, as a chat's does. */
   question?: boolean
   /** Only the composer and the usage-limit card: every other neighbour off. */
@@ -138,9 +142,32 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+const sharedModel = 'deepseek/deepseek-v4.1-flash'
+const directChat: DirectChat = {
+  profiles: ['North', 'South'].map((name) => ({
+    id: name,
+    name,
+    baseUrl: `https://${name.toLowerCase()}.example/v1`,
+    auth: 'bearer',
+    agents: ['codex'],
+    models: [sharedModel]
+  })),
+  selected: { id: 'North', model: sharedModel }
+}
+const directApi = { chat: async () => directChat }
+const cancel = async () => false
 function scene(
   width: number,
-  { open = false, question = false, bare = false, usage, stopped = true, prompt, zh = false }: Scene
+  {
+    direct = false,
+    open = false,
+    question = false,
+    bare = false,
+    usage,
+    stopped = true,
+    prompt,
+    zh = false
+  }: Scene
 ) {
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
@@ -164,7 +191,21 @@ function scene(
                   hosted: true,
                   dockTranscript: true,
                   promptReplacesComposer: true,
-                  composer: <RealComposer />,
+                  composer: direct ? (
+                    <ConfirmationDialogContext.Provider value={cancel}>
+                      <NativeChatDirectProviderPicker
+                        api={directApi}
+                        sessionId="fixture-codex"
+                        agent="codex"
+                        working={false}
+                        visible
+                      >
+                        <RealComposer />
+                      </NativeChatDirectProviderPicker>
+                    </ConfirmationDialogContext.Provider>
+                  ) : (
+                    <RealComposer />
+                  ),
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}
@@ -220,3 +261,7 @@ export const zhQuestion390 = scene(390, { question: true, usage: back, zh: true 
 export const zhHantLimit320 = scene(320, { usage: limitHit, zh: 'zh-Hant' })
 export const backScheduled390 = scene(390, { usage: backScheduled })
 export const unknownScheduled390 = scene(390, { usage: noResetScheduled })
+
+export const direct320 = scene(320, { usage: limitHit, direct: true, zh: true })
+export const direct390 = scene(390, { usage: limitHit, direct: true, zh: true })
+export const direct720 = scene(720, { usage: limitHit, direct: true, zh: true })

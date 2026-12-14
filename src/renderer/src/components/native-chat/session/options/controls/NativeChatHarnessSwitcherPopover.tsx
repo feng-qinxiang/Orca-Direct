@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { DirectChatModel } from '../../../pane/dock/direct-chat-model'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -174,17 +175,22 @@ function HarnessSwitcherBody({
     effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
       ? effort.kind.currentValue
       : undefined
+  const pinned = Boolean(useContext(DirectChatModel)?.chat.selected)
   const chatEntries = useMemo(
     () =>
       buildHarnessSwitcherChatEntries(
-        entries,
+        pinned
+          ? entries.map((entry) =>
+              entry.agent === activeAgent ? { ...entry, catalog: { origin: 'unknown' } } : entry
+            )
+          : entries,
         activeAgent,
         selectedAgent,
         effortLevel,
         model,
         options
       ),
-    [entries, activeAgent, selectedAgent, effortLevel, model, options]
+    [entries, activeAgent, selectedAgent, effortLevel, model, options, pinned]
   )
   // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))

@@ -37,7 +37,7 @@ export function NativeChatSessionOptionPickerTrigger({
             aria-label={props.accessibleName}
             aria-description={props.ariaDescription || undefined}
             aria-disabled={props.disabled || undefined}
-            className={props.agentIcon ? 'max-w-72' : 'max-w-64'}
+            className={props.agentIcon ? 'max-w-[min(18rem,45cqw)]' : 'max-w-[min(16rem,45cqw)]'}
             onClick={(event) => {
               if (props.disabled) {
                 event.preventDefault()
@@ -88,4 +88,34 @@ export function NativeChatSessionOptionPickerTrigger({
       </TooltipContent>
     </Tooltip>
   )
+}
+
+export function focusSessionOption(
+  event: Event,
+  optionId: string | null,
+  focusSearch: boolean
+): void {
+  const content = event.currentTarget
+  if (!(content instanceof HTMLElement)) {
+    return
+  }
+  if (optionId) {
+    const row = content.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)
+    const control =
+      row?.querySelector<HTMLElement>('[role="slider"]:not([aria-disabled])') ??
+      row?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
+      row?.querySelector<HTMLElement>('button:not(:disabled)')
+    if (control) {
+      event.preventDefault()
+      control.focus()
+      return
+    }
+  }
+  if (focusSearch) {
+    const search = content.querySelector<HTMLElement>('[cmdk-input]')
+    if (search) {
+      event.preventDefault()
+      search.focus({ preventScroll: true })
+    }
+  }
 }

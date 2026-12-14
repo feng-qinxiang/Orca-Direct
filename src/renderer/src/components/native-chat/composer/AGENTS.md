@@ -10,7 +10,7 @@ below it, must consider every component around it:
 - goal banner
 - question card (replaces the composer; the goal banner hides while it shows)
 - queued messages
-- the composer itself (`editor/NativeChatComposerField.tsx`)
+- the composer itself (`editor/NativeChatComposerField.tsx`), including the Direct model picker in its toolbar
 - the usage-limit card (`../usage/NativeChatUsageLimitCard.tsx`), joined to the top of the composer or of the
   question card standing in for it (`../pane/dock/native-chat-dock-joined-card.tsx`)
 

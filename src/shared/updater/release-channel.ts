@@ -15,6 +15,16 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = 
 export const HOURLY_RELEASE_REPO = 'stablyai/orca-hourly'
 export const ADHOC_RELEASE_REPO = 'stablyai/orca-adhoc'
 export const MAIN_RELEASE_REPO = 'stablyai/orca'
+export const DIRECT_RELEASE_REPO = 'feng-qinxiang/Orca-Direct'
+
+export function directVersion(version?: string | null): string | null {
+  return (
+    version
+      ?.match(/^v?(\d+\.\d+\.\d+)-(?:local\.)?direct\.(\d+)$/)?.[0]
+      .replace(/^v/, '')
+      .replace('-local.', '-') ?? null
+  )
+}
 
 /** The dev channels, each published to its own repo rather than the main one. */
 const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
@@ -163,6 +173,10 @@ export function getVersionChannel(version: string): ReleaseChannel | null {
 
 /** Dev tags need their publishing repo or links 404. Missing versions use the releases list; latest can fail during GitHub API degradation. */
 export function getReleaseNotesUrlForVersion(version: string | null): string {
+  const direct = directVersion(version)
+  if (direct) {
+    return `https://github.com/${DIRECT_RELEASE_REPO}/releases/tag/v${direct}`
+  }
   const channel = version ? getVersionChannel(version) : null
   const repo = channel ? getReleaseRepoForChannel(channel) : MAIN_RELEASE_REPO
   return version

@@ -19,6 +19,7 @@ import {
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-options-assembly'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -96,18 +97,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
   let lifetime: DirectLifetime | undefined
   let prepared = false
   const finish = (outcome: PtySpawnOutcome) => {
-    const owner = lifetime
-    if (owner?.listening && outcome.kind === 'committed' && !outcome.result.isReattach) {
-      const { id, incarnationId } = outcome.result
-      const unsubscribe = ctx.provider.onExit((exit) => {
-        if (exit.id === id && (!incarnationId || exit.incarnationId === incarnationId)) {
-          owner.abort()
-        }
-      })
-      owner.signal.addEventListener('abort', unsubscribe, { once: true })
-    } else {
-      owner?.abort()
-    }
+    lifetime?.bindTerminal(ctx.provider, outcome.kind === 'committed' ? outcome.result : undefined)
     ctx.paneSpawnOperation?.acquisition?.settle(outcome)
     if (outcome.kind === 'registration-exited') {
       adapter.releasePreparation?.()
@@ -144,6 +134,14 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
         )
       : undefined
     const facts = adapter.facts()
+    const spawnTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
+    if (spawnTarget && facts.sessionId) {
+      // Bind at reservation time so early provider output routes to the workspace's owner window (D11).
+      runtime?.windowOwnership?.bindPty(
+        facts.sessionId,
+        workspaceIdentityOf(spawnTarget.hostId, spawnTarget.id)
+      )
+    }
     const chooseFresh = await prepareSavedPtyResume(ctx, facts)
     await executePtySpawn(ctx, facts, chooseFresh)
     if (!ctx.resumeAdmission) {
