@@ -1,0 +1,65 @@
+name: Orca Direct desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_LOCAL_BUILD_VERSION: 1.4.309-local.direct.4
+      ORCA_COMPUTER_MACOS_SIGN_IDENTITY: '-'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C mobile install --frozen-lockfile
+      - name: Test provider routing and protocol conversion
+        run: pnpm test src/main/endpoint-profiles/ --maxWorkers=2
+      - run: pnpm run build:desktop
+      - run: pnpm run build:native
+      - run: pnpm run ensure:electron-runtime
+      - name: Build Windows x64 installer
+        if: runner.os == 'Windows'
+        run: pnpm exec electron-builder --config config/direct-builder.cjs --win nsis --x64 --publish never
+      - name: Build and sign Apple Silicon bundle
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          pnpm exec electron-builder --config config/direct-builder.cjs --mac dir --arm64 --publish never
+          app='dist/mac-arm64/Orca Direct.app'
+          for framework in "$app"/Contents/Frameworks/*.framework; do
+            codesign --force --sign - "$framework"
+          done
+          for helper in "$app"/Contents/Frameworks/*.app "$app"; do
+            codesign --force --sign - --entitlements resources/build/entitlements.mac.plist "$helper"
+          done
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" dist/Orca-Direct-macOS-arm64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Orca-Direct-${{ runner.os }}
+          path: |
+            dist/Orca-Direct-Windows-x64-Setup.exe
+            dist/Orca-Direct-macOS-arm64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

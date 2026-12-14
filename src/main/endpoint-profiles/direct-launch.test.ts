@@ -1,0 +1,267 @@
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { credential } from './keychain'
+import {
+  discoverDirectModels,
+  saveDirectProfile,
+  selectDirectModel,
+  getDirectLaunch,
+  removeDirectProfile
+} from './direct-launch'
+import { directChat } from './direct-chat'
+import { getSessionDirectLaunch, saveChatSelection } from './direct-session-bindings'
+import { directLifetime, DirectLifetime } from './direct-lifetime'
+import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { planDirectTerminal } from './agent-launch'
+
+let root: string
+vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+  hasAppEnvironment: () => true,
+  getAppEnvironment: () => ({ getPath: () => root, getVersion: () => '1.4.309' })
+}))
+vi.mock('./keychain', () => ({ credential: vi.fn() }))
+
+it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
+  'keeps keys out of metadata and commands, and isolates tool selections through key rotation',
+  async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-direct-'))
+    const items = new Map<string, string>()
+    vi.mocked(credential).mockImplementation(async (profile, op, value) => {
+      if (op === 'save' && value) {
+        items.set(profile.id, value)
+      }
+      if (op === 'remove') {
+        items.delete(profile.id)
+      }
+      return items.get(profile.id) ?? ''
+    })
+    const apiKey = randomUUID()
+    try {
+      const {
+        profiles: [profile]
+      } = await saveDirectProfile({
+        name: 'Shared',
+        baseUrl: 'https://example.invalid/v1/',
+        apiKey,
+        auth: 'api-key',
+        agents: ['claude', 'codex', 'gemini', 'opencode', 'opencode2'],
+        models: ['first', 'second']
+      })
+      const { id } = profile
+      await selectDirectModel('claude', { id, model: 'first' })
+      await selectDirectModel('codex', { id, model: 'second' })
+      const claude = await planDirectTerminal('claude', `claude --model old -- 'quoted prompt'`, {})
+      expect(claude?.env.ANTHROPIC_API_KEY === apiKey).toBe(true)
+      expect(claude?.env.ANTHROPIC_BASE_URL).toBe('https://example.invalid')
+      expect(claude?.env.ANTHROPIC_MODEL).toBe('first')
+      expect(claude?.command.includes(apiKey)).toBe(false)
+      for (const shell of ['powershell', 'cmd'] as const) {
+        const win = await planDirectTerminal(
+          'claude',
+          shell === 'cmd' ? 'claude.exe' : "& 'claude.exe'",
+          {},
+          shell
+        )
+        expect(win?.command).toContain('first')
+        expect(win?.command.includes(apiKey)).toBe(false)
+        expect(win?.command).toContain(shell === 'cmd' ? ' & set ' : '; Remove-Item Env:')
+        const codex = await planDirectTerminal('codex', 'codex.cmd --model old', {}, shell)
+        expect(codex?.command).toContain('second')
+        expect(codex?.command).not.toContain('old')
+        expect(codex?.command.includes(apiKey)).toBe(false)
+      }
+      expect(await planDirectTerminal('claude', 'claude --resume', {})).toBeUndefined()
+      for (const tool of ['gemini', 'opencode', 'opencode2']) {
+        await selectDirectModel(tool, { id, model: 'second' })
+        const plan = await planDirectTerminal(tool, tool, {
+          OPENCODE_CONFIG_CONTENT: JSON.stringify({ instructions: ['readme'] })
+        })
+        expect(plan?.command.includes(apiKey)).toBe(false)
+        if (tool !== 'gemini') {
+          const inline = plan?.env.OPENCODE_CONFIG_CONTENT ?? ''
+          expect(inline.includes(apiKey)).toBe(false)
+          expect(JSON.parse(inline)).toMatchObject({
+            model: `orca-${id}/second`,
+            instructions: ['readme']
+          })
+        } else {
+          expect(plan?.env.GEMINI_MODEL).toBe('second')
+        }
+      }
+      const changed = { ...profile, baseUrl: 'https://different.invalid' }
+      await expect(saveDirectProfile(changed)).rejects.toThrow('Enter the API key')
+      await expect(discoverDirectModels(changed, 'codex')).rejects.toThrow('Enter the API key')
+      const chat = randomUUID()
+      expect(await getSessionDirectLaunch('claude', chat, true)).toBeUndefined()
+      expect((await getSessionDirectLaunch('claude', chat, false))?.model).toBe('first')
+      await selectDirectModel('claude', { id, model: 'second' })
+      expect((await getSessionDirectLaunch('claude', chat, true))?.model).toBe('first')
+      expect(await getSessionDirectLaunch('codex', chat, true)).toBeUndefined()
+      const replacement = randomUUID()
+      const rotated = await saveDirectProfile({ ...profile, apiKey: replacement })
+      expect((await getDirectLaunch('codex'))?.apiKey === replacement).toBe(true)
+      expect(items.has(id)).toBe(false)
+      expect(JSON.stringify(rotated).includes(chat)).toBe(false)
+      expect((await getSessionDirectLaunch('claude', chat, true))?.apiKey === replacement).toBe(
+        true
+      )
+      await saveDirectProfile({
+        ...rotated.profiles[0],
+        baseUrl: changed.baseUrl,
+        apiKey: randomUUID()
+      })
+      await expect(getSessionDirectLaunch('claude', chat, true)).rejects.toThrow('Review')
+      const metadata = await readFile(join(root, 'direct-profiles', 'profiles.json'), 'utf8')
+      expect(
+        [metadata, JSON.stringify(rotated)].some(
+          (s) => s.includes(apiKey) || s.includes(replacement)
+        )
+      ).toBe(false)
+      await selectDirectModel('claude', null)
+      expect(await getDirectLaunch('claude')).toBeUndefined()
+      expect((await getDirectLaunch('codex'))?.model).toBe('second')
+      expect((await removeDirectProfile((await getDirectLaunch('codex'))?.id)).bindings).toEqual({})
+      expect(items.size).toBe(0)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it('uses the selected protocol and rejects redirects before a second request', async () => {
+  const apiKey = randomUUID()
+  const seen: string[] = []
+  const server = createServer((req, res) => {
+    seen.push(req.url ?? '')
+    if (req.url === '/redirect/models') {
+      res.writeHead(307, { Location: '/other' }).end()
+      return
+    }
+    if (req.headers['x-api-key'] !== apiKey || req.headers.authorization) {
+      res.writeHead(401).end()
+      return
+    }
+    res.end(JSON.stringify({ data: [{ id: 'org/model' }, { id: apiKey }, { id: 'org/model' }] }))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Missing loopback port')
+    }
+    const baseUrl = `http://127.0.0.1:${address.port}`
+    const draft = {
+      name: 'Local',
+      apiKey,
+      agents: ['claude', 'codex'],
+      auth: 'api-key',
+      models: []
+    }
+    expect(await discoverDirectModels({ ...draft, baseUrl: `${baseUrl}/v1` }, 'claude')).toEqual([
+      'org/model'
+    ])
+    await expect(
+      discoverDirectModels({ ...draft, baseUrl: `${baseUrl}/redirect` }, 'codex')
+    ).rejects.toThrow('Could not load models')
+    expect(seen).toEqual(['/v1/models', '/redirect/models'])
+  } finally {
+    server.close()
+  }
+})
+
+it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
+  'keeps a running turn and its history intact when moving the idle conversation',
+  async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-chat-route-'))
+    const sessionId = randomUUID()
+    const rig = await createQueuedMessageTestRig({ sessionId, agent: 'claude', restartable: true })
+    setStructuredAgentSessionHost(rig.host)
+    const key = randomUUID()
+    vi.mocked(credential).mockResolvedValue(key)
+    try {
+      await rig.store.showSessionTabs([sessionId])
+      const {
+        profiles: [p]
+      } = await saveDirectProfile({
+        name: 'Local',
+        baseUrl: 'https://example.invalid',
+        agents: ['claude'],
+        models: ['writer', 'other'],
+        auth: 'bearer',
+        apiKey: key
+      })
+      const choice = { id: p.id, model: 'writer' }
+      const change = { expected: null, choice }
+      const turn = await rig.workingSend()
+      await expect(directChat(sessionId, 'claude', change)).rejects.toThrow('busy')
+      expect(rig.host.agentRunning(sessionId)).toBe(true)
+      expect((await directChat(sessionId, 'claude'))?.selected).toBeNull()
+      await rig.settleAccepted(turn, 'first')
+      const handle = rig.store.getRecord(sessionId)?.providerHandleChain[0]?.handle.nativeId
+      expect(handle).toBeTruthy()
+      expect((await directChat(sessionId, 'claude', change))?.selected).toEqual(choice)
+      expect(rig.host.agentRunning(sessionId)).toBe(false)
+      expect(rig.store.getRecord(sessionId)?.providerHandleChain[0]?.handle.nativeId).toBe(handle)
+      const {
+        profiles: [, child]
+      } = await saveDirectProfile({
+        ...p,
+        id: undefined,
+        name: 'Helper',
+        baseUrl: 'https://helper.invalid',
+        chatCompletions: true,
+        apiKey: key
+      })
+      const split = { ...choice, subagent: { id: child.id, model: 'writer' } }
+      await expect(saveChatSelection('codex', sessionId, true, null, split)).rejects.toThrow(
+        'Unsupported subagent'
+      )
+      await directChat(sessionId, 'claude', { expected: choice, choice: split })
+      await rig.crashRestartHostFromDisk()
+      setStructuredAgentSessionHost(rig.host)
+      expect((await directChat(sessionId, 'claude'))?.selected).toEqual(split)
+      await expect(
+        directChat(sessionId, 'claude', { expected: choice, choice: null })
+      ).rejects.toThrow('changed')
+      const replacement = randomUUID()
+      vi.mocked(credential).mockResolvedValue(replacement)
+      const {
+        profiles: [, rotated]
+      } = await saveDirectProfile({ ...child, apiKey: replacement })
+      const current = { ...choice, subagent: { id: rotated.id, model: 'writer' } }
+      expect((await directChat(sessionId, 'claude'))?.selected).toEqual(current)
+      const owner = new DirectLifetime()
+      try {
+        const launch = await directLifetime.run(owner, () =>
+          getSessionDirectLaunch('claude', sessionId, true)
+        )
+        expect(launch?.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:/)
+        expect(JSON.stringify(launch).includes(replacement)).toBe(false)
+      } finally {
+        owner.abort()
+      }
+      await saveDirectProfile({ ...rotated, models: ['other'] })
+      await expect(getSessionDirectLaunch('claude', sessionId, true)).rejects.toThrow('Review')
+      await saveDirectProfile({ ...rotated, baseUrl: 'https://moved.invalid', apiKey: replacement })
+      await expect(getSessionDirectLaunch('claude', sessionId, true)).rejects.toThrow('Review')
+      await directChat(sessionId, 'claude', { expected: current, choice })
+      expect(rig.store.getRecord(sessionId)?.providerHandleChain[0]?.handle.nativeId).toBe(handle)
+      expect((await getSessionDirectLaunch('claude', sessionId, true))?.model).toBe('writer')
+      await expect(directChat(sessionId, 'claude', change)).rejects.toThrow('changed')
+      await directChat(sessionId, 'claude', { expected: choice, choice: null })
+      await selectDirectModel('claude', choice)
+      expect(await getSessionDirectLaunch('claude', sessionId, false)).toBeUndefined()
+    } finally {
+      setStructuredAgentSessionHost(null)
+      await rig.dispose()
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
