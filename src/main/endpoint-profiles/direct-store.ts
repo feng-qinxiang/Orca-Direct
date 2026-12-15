@@ -1,3 +1,13 @@
+import {
+  model,
+  bindingSchema,
+  chatBinding
+} from '../../shared/agent-accounts/direct-binding-schema'
+export {
+  model,
+  bindingSchema,
+  chatBinding
+} from '../../shared/agent-accounts/direct-binding-schema'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { credential } from './keychain'
@@ -11,13 +21,6 @@ import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
 import { writeOwnerOnlyFileDurable } from '../filesystem/owner-only-durable-file-write'
 
 export const agent = lazyZodSchema(() => z.enum(directAgentIds))
-export const model = lazyZodSchema(() =>
-  z
-    .string()
-    .trim()
-    .max(256)
-    .regex(/^[a-zA-Z0-9][a-zA-Z0-9_./:@+[\]-]*$/)
-)
 const base = lazyZodSchema(() =>
   z
     .string()
@@ -50,6 +53,25 @@ const profile = lazyZodSchema(() =>
     auth: z.enum(['bearer', 'api-key']),
     chatCompletions: z.boolean().optional(),
     agents: z.array(agent).min(1).max(8),
+    modelSettings: z
+      .record(
+        model,
+        z.strictObject({
+          alias: z
+            .string()
+            .trim()
+            .min(1)
+            .max(64)
+            .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+            .optional(),
+          favorite: z.boolean().optional(),
+          agents: z.array(agent).max(5).optional(),
+          chatCompletions: z.boolean().optional(),
+          effort: z.enum(['follow', 'low', 'medium', 'high']).optional()
+        })
+      )
+      .refine((settings) => Object.keys(settings).length <= 2048)
+      .optional(),
     models: z
       .array(model)
       .max(2048)
@@ -65,10 +87,6 @@ export const draftSchema = lazyZodSchema(() =>
       .regex(/^[!-~]{1,2200}$/)
       .optional()
   })
-)
-export const bindingSchema = lazyZodSchema(() => z.strictObject({ id: z.uuid(), model }))
-export const chatBinding = lazyZodSchema(() =>
-  bindingSchema.extend({ subagent: bindingSchema.optional() })
 )
 const state = lazyZodSchema(() =>
   z.strictObject({

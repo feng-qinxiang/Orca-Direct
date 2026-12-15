@@ -1,11 +1,16 @@
-import { z } from 'zod'
-import type { DirectChat } from '../../shared/agent-accounts/direct-profiles'
+import { directChangeSchema } from '../../shared/agent-accounts/direct-binding-schema'
+import {
+  directModelsForTool,
+  type DirectChat,
+  type DirectState
+} from '../../shared/agent-accounts/direct-profiles'
 import { isAgentSessionId } from '../../shared/agent-session/identity/agent-session-id'
 import { agentSessionNeverStarted } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
+import { isUnsettledQueuedMessage } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { agent, chatBinding, readDirectStore } from './direct-store'
+import { agent, readDirectStore } from './direct-store'
 import {
   assertChatReleased,
   chatSelection,
@@ -16,7 +21,8 @@ import {
 export async function directChat(
   id: unknown,
   tool: unknown,
-  change?: unknown
+  change?: unknown,
+  expectedFence?: number
 ): Promise<DirectChat | null> {
   const host = getStructuredAgentSessionHost()
   const name = agent.parse(tool)
@@ -42,23 +48,31 @@ export async function directChat(
     return record
   }
   const record = eligible(id)
-  if (!record) {
+  if (!record || (expectedFence !== undefined && record.lease.runtimeFence !== expectedFence)) {
     return null
   }
   const store = await readDirectStore()
   const selected = chatSelection(store, name, id, !agentSessionNeverStarted(record))
-  const compatible = (p: DirectChat['profiles'][number]) => p.agents.includes(name)
+  function compatible({ profiles }: DirectState) {
+    return profiles
+      .map((p) => ({ ...p, models: directModelsForTool(p, name) }))
+      .filter((p) => p.models.length > 0)
+  }
+  if (!eligible(id)) {
+    return null
+  }
   if (change === undefined) {
     return {
-      profiles: store.profiles.filter(compatible),
+      profiles: compatible(store),
       selected
     }
   }
-  const { expected, choice } = z
-    .strictObject({ expected: chatBinding.nullable(), choice: chatBinding.nullable() })
-    .parse(change)
+  const { expected, choice } = directChangeSchema.parse(change)
   checkChatChange(store, name, selected, expected, choice)
   const admitted = deps.store.admittedSendCount(id)
+  if (expectedFence !== undefined && eligible(id)?.lease.runtimeFence !== expectedFence) {
+    return null
+  }
   const before = await host.currentWorkAtRest(id)
   if (
     !before ||
@@ -93,6 +107,7 @@ export async function directChat(
       deps.hasOwedSwitchWork?.(current) ||
       deps.hasOpenDispatch?.(current) ||
       deps.adapter.holdsDispatch?.(id) ||
+      (await session.journal.queuedMessages.list()).some(isUnsettledQueuedMessage) ||
       (await session.journal.reads.input({ kind: 'recoverable-submissions' })).submissions.some(
         isQueuedAgentJournalSubmission
       )
@@ -111,7 +126,7 @@ export async function directChat(
       choice
     )
     return {
-      profiles: next.profiles.filter(compatible),
+      profiles: compatible(next),
       selected: choice
     }
   })

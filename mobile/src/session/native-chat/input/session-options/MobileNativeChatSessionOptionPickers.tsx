@@ -1,10 +1,12 @@
+import { optionRow, DirectConfirmation } from './MobileNativeChatOptionHome'
+import { useMobileDirectModels, type DirectTarget } from './use-mobile-direct-models'
 import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
 import { Clock } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET, SectionHeader } from '../../../../components/list/ListGroup'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import { translate, type Translate } from '../../../../i18n/mobile-i18n'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMoreModelsShown } from './use-more-models-shown'
 import {
@@ -12,7 +14,6 @@ import {
   modelListNeedsSearch
 } from './MobileNativeChatModelSearchList'
 import {
-  isReadOnlySessionOptionValue,
   sessionOptionDispatchUnconfirmed,
   type SessionOptionDescriptor,
   type SessionOptionValue
@@ -34,9 +35,7 @@ import {
   descriptorRowElements,
   ModelPill,
   SessionOptionCaption,
-  SessionOptionLockCaption,
-  SessionOptionSummaryRow,
-  showsSessionOptionAsSwitch
+  SessionOptionLockCaption
 } from './MobileNativeChatSessionOptionRows'
 import { sortNativeChatSessionOptions } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
@@ -60,6 +59,8 @@ export type MobileNativeChatPickerPresentation = { page: string | null; refocus:
 const SESSION_OPTIONS_HOME = '\u0000options'
 
 export type MobileNativeChatSessionOptionPickersProps = {
+  directTarget?: DirectTarget
+  directBlocked?: boolean
   controller: MobileNativeChatSessionOptionsController
   // Mid-turn terminal model commands would interleave with agent output.
   isWorking: boolean
@@ -79,6 +80,8 @@ type PresentationProps = {
 
 export function MobileNativeChatSessionOptionPickers({
   controller,
+  directTarget,
+  directBlocked,
   isWorking,
   sendInFlight = false,
   title,
@@ -101,7 +104,23 @@ export function MobileNativeChatSessionOptionPickers({
     wasOpen.current = open
   }, [open, controller.optionSurface])
   const { pendingId } = controller
-  const snapshot = controller.snapshot.filter((descriptor) => descriptor.id !== 'interactionMode')
+  const goHome = (): void => onNavigate(SESSION_OPTIONS_HOME)
+  const direct = useMobileDirectModels(
+    directTarget,
+    open,
+    Boolean(directBlocked || isWorking || sendInFlight || pendingId !== null),
+    goHome
+  )
+  const snapshot = [
+    ...direct.controls,
+    ...controller.snapshot.filter(
+      (d) =>
+        d.id !== 'interactionMode' &&
+        !(direct.selected && d.category === 'model') &&
+        !(direct.hideEffort && d.id === 'effort')
+    )
+  ]
+
   const hasControls = snapshot.some((descriptor) => descriptor.settable)
   const canOpen = !sendInFlight && pendingId === null && hasControls
   useEffect(() => {
@@ -109,7 +128,9 @@ export function MobileNativeChatSessionOptionPickers({
       onNavigate(null)
     }
   }, [open, hasControls, onNavigate])
-  const model = snapshot.find((descriptor) => descriptor.category === 'model')
+  const model =
+    (direct.selected ? direct.controls[0] : snapshot.find((d) => d.category === 'model')) ??
+    direct.controls[0]
   const moreModels = useMoreModelsShown(model)
   const permission = snapshot.find(
     (descriptor) => descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
@@ -118,6 +139,8 @@ export function MobileNativeChatSessionOptionPickers({
   const activeDescriptor = hasControls
     ? snapshot.find((descriptor) => descriptor.id === presentation?.page)
     : undefined
+  const directView = activeDescriptor !== undefined && direct.controls.includes(activeDescriptor)
+  const confirmation = directView ? direct.confirmation : undefined
   const permissionView = activeDescriptor !== undefined && activeDescriptor === permission
   // Decided on arriving at a page and kept through the close, so a listing landing mid-visit never swaps the sheet's layout.
   const page = presentation?.page ?? null
@@ -129,21 +152,29 @@ export function MobileNativeChatSessionOptionPickers({
     setSearchLayout({
       page,
       search:
-        activeDescriptor !== undefined && activeDescriptor === model && modelListNeedsSearch(model)
+        directView ||
+        (activeDescriptor !== undefined &&
+          activeDescriptor === model &&
+          modelListNeedsSearch(model))
     })
   }
-  const searchSheet = searchLayout.search
+  const searchSheet = !confirmation && (directView || searchLayout.search)
   const modelSearchView =
-    searchSheet && activeDescriptor !== undefined && activeDescriptor === model
+    searchSheet && activeDescriptor !== undefined && (directView || activeDescriptor === model)
   // Permission mode and structured picks apply to the next send, so only the rest lock mid-turn.
   const locksMidTurn = (descriptor: SessionOptionDescriptor | undefined): boolean =>
     descriptor !== undefined &&
     descriptor !== permission &&
     descriptor.transport !== 'agent-session'
   const options = sortNativeChatSessionOptions(snapshot).filter(
-    (descriptor) => descriptor !== model && descriptor !== permission
+    (descriptor) =>
+      !direct.controls.includes(descriptor) && descriptor !== model && descriptor !== permission
   )
-  const homeRows = [...(model ? [model] : []), ...options]
+  const homeRows = [
+    ...direct.controls,
+    ...(model && !direct.controls.includes(model) ? [model] : []),
+    ...options
+  ]
   const showWorkingNotice =
     isWorking && (homeView ? homeRows.some(locksMidTurn) : locksMidTurn(activeDescriptor))
 
@@ -163,9 +194,11 @@ export function MobileNativeChatSessionOptionPickers({
   if (!model && !permission && options.length === 0) {
     return null
   }
-  const busy = pendingId !== null || sendInFlight
+  const busy = pendingId !== null || sendInFlight || direct.saving
   const locked = (descriptor: SessionOptionDescriptor): boolean =>
-    busy || (isWorking && locksMidTurn(descriptor))
+    busy ||
+    (direct.controls.includes(descriptor) && direct.disabled) ||
+    (isWorking && locksMidTurn(descriptor))
   const reason = nativeChatSessionOptionDisabledReason(activeDescriptor?.disabledReason, say)
   // An Own chat looks like the mode its agent reports, as an explicit pick of that mode would.
   const permissionValue = mobileEffectivePermissionValue(permission)
@@ -185,8 +218,11 @@ export function MobileNativeChatSessionOptionPickers({
   const modelValue = [primary, secondary, model && modelPermission].filter(Boolean).join(' ')
 
   const closePicker = (): void => onNavigate(null)
-  const goHome = (): void => onNavigate(SESSION_OPTIONS_HOME)
   const applyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
+    if (direct.controls.includes(descriptor)) {
+      direct.select(descriptor, value)
+      return
+    }
     // A permission report can match a new explicit pick while the saved intent is Own.
     if (
       descriptor !== permission &&
@@ -271,20 +307,28 @@ export function MobileNativeChatSessionOptionPickers({
                     : (title ?? t('chat.sessionOptionPickers.title', 'Chat options'))
                 }
                 subtitle={
-                  pendingId !== null
+                  pendingId !== null || direct.saving
                     ? t('chat.sessionOptionPickers.applying', 'Applying…')
                     : controller.appliesOnAttach
                       ? t('chat.sessionOptionPickers.onAttach', 'Applies when the chat attaches')
                       : undefined
                 }
                 {...(activeDescriptor
-                  ? { onBack: { label: t('common.back', 'Back'), onPress: goHome } }
+                  ? {
+                      onBack: {
+                        label: t('common.back', 'Back'),
+                        onPress: confirmation?.cancel ?? goHome
+                      }
+                    }
                   : {})}
                 trailing={{ label: t('common.done', 'Done'), onPress: closePicker }}
               />
             </View>
             <View style={styles.pageTop} />
-            {activeDescriptor ? (
+            {direct.notice ? <SessionOptionCaption>{direct.notice}</SessionOptionCaption> : null}
+            {confirmation ? (
+              <DirectConfirmation confirmation={confirmation} disabled={direct.disabled} />
+            ) : activeDescriptor ? (
               <>
                 {modelSearchView ? (
                   <MobileNativeChatModelSearchList
@@ -377,47 +421,4 @@ export function MobileNativeChatSessionOptionPickers({
       </BottomDrawer>
     </View>
   )
-}
-
-/** A home row: a switch in place, or the current value with a chevron to its own list. */
-function optionRow(
-  descriptor: SessionOptionDescriptor,
-  locked: (descriptor: SessionOptionDescriptor) => boolean,
-  onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void,
-  onNavigate: (page: string) => void,
-  t: Translate
-): React.JSX.Element[] {
-  const say = mobileNativeChatSessionOptionSay(t)
-  const disabled = locked(descriptor) || !descriptor.settable
-  if (showsSessionOptionAsSwitch(descriptor)) {
-    return descriptorRowElements(
-      {
-        descriptor,
-        disabled,
-        onSetOption: (value) => onSetOption(descriptor, value),
-        onInvokeAction: () => onNavigate(descriptor.id)
-      },
-      t
-    )
-  }
-  return [
-    <SessionOptionSummaryRow
-      key={descriptor.id}
-      label={nativeChatSessionOptionLabel(descriptor, say)}
-      value={
-        descriptor.category === 'model'
-          ? nativeChatModelPillLabel(descriptor, say)
-          : mobileSessionOptionSummaryValue(descriptor, t)
-      }
-      subtitle={
-        sessionOptionDispatchUnconfirmed(descriptor)
-          ? t('chat.sessionOptionPickers.dispatchUnconfirmed', 'Sent to the agent — not confirmed')
-          : undefined
-      }
-      disabled={disabled}
-      onPress={
-        isReadOnlySessionOptionValue(descriptor) ? undefined : () => onNavigate(descriptor.id)
-      }
-    />
-  ]
 }

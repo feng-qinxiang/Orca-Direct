@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Star } from 'lucide-react'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { filterSearchableSelectGroups } from '@/components/settings/form-controls/settings-form-option-filter'
@@ -10,7 +10,11 @@ import {
 } from '@/lib/list-interaction/windowed-command-navigation'
 import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { DirectSelection } from '../../../../../../../shared/agent-accounts/direct-profiles'
+import {
+  directModelLabel,
+  directModelSettings,
+  type DirectSelection
+} from '../../../../../../../shared/agent-accounts/direct-profiles'
 import type { DirectModelControl } from '../../../pane/dock/direct-chat-model'
 
 function DirectModelList({
@@ -33,26 +37,37 @@ function DirectModelList({
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const prefix = useId()
-  type Row = { key: string; label: string; provider: string; pick: DirectSelection | null }
+  type Row = {
+    key: string
+    label: string
+    provider: string
+    favorite?: boolean
+    keywords?: string[]
+    pick: DirectSelection | null
+  }
   const groups = useMemo<{ heading: string; options: Row[] }[]>(
     () => [
       { heading: '', options: [{ key: 'default', label: fallback, provider: '', pick: null }] },
-      ...profiles.map(({ id, name, models }) => ({
-        heading: name,
-        options: models.map((model) => ({
-          key: `${id}:${model}`,
-          label: model,
-          provider: name,
-          pick: { id, model }
+      ...profiles.map((p) => ({
+        heading: p.name,
+        options: p.models.map((model) => ({
+          key: `${p.id}:${model}`,
+          label: directModelLabel(p, model),
+          keywords: [model],
+          favorite: directModelSettings(p, model)?.favorite,
+          provider: p.name,
+          pick: { id: p.id, model }
         }))
       }))
     ],
     [profiles, fallback]
   )
-  const rows = useMemo(
-    () => filterSearchableSelectGroups(groups, query).flatMap((group) => group.options),
-    [groups, query]
-  )
+  const rows = useMemo(() => {
+    const filtered = filterSearchableSelectGroups(groups, query).flatMap((group) => group.options)
+    return filtered.some((row) => row.favorite)
+      ? filtered.sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite))
+      : filtered
+  }, [groups, query])
   const keys = useMemo(() => rows.map((row) => row.key), [rows])
   const currentKey = current ? `${current.id}:${current.model}` : 'default'
   const activeIndex =
@@ -141,8 +156,17 @@ function DirectModelList({
                   style={{ height: size, transform: `translateY(${start}px)` }}
                 >
                   <Check className={checked ? 'size-3.5' : 'invisible size-3.5'} />
-                  <span className="min-w-0 flex-1 truncate" title={row.label}>
+                  {row.favorite && (
+                    <Star
+                      className="size-3.5 fill-current"
+                      aria-label={t('accounts.direct.favorite', 'Favorite')}
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 truncate" title={row.pick?.model ?? row.label}>
                     {row.label}
+                    {row.pick && row.label !== row.pick.model && (
+                      <span className="ml-1 text-muted-foreground">{row.pick.model}</span>
+                    )}
                   </span>
                   <span className="max-w-1/3 truncate text-muted-foreground" title={row.provider}>
                     {row.provider}
@@ -235,13 +259,38 @@ export function NativeChatDirectModelMenu({
                   : t('accounts.direct.inherit', 'Follow main model')
                 : control.detail || control.label}
             </div>
+            {control.queued && (
+              <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
+                {t(
+                  'accounts.direct.queueHold',
+                  'Send or remove queued messages before switching models.'
+                )}
+              </p>
+            )}
             <DirectModelList
               key={active}
               control={control}
               child={active === 'child'}
               onPicked={onPicked}
             />
-            {options}
+            {active === 'main' && options}
+            {active === 'main' && control.hideEffort && (
+              <p className="px-3 py-2 text-xs text-muted-foreground">
+                {control.effort
+                  ? t('accounts.direct.fixedEffort', 'Model reasoning effort: {{level}}', {
+                      level:
+                        control.effort === 'high'
+                          ? t('accounts.direct.high', 'High')
+                          : control.effort === 'medium'
+                            ? t('accounts.direct.medium', 'Medium')
+                            : t('accounts.direct.low', 'Low')
+                    })
+                  : t(
+                      'accounts.direct.noEffort',
+                      'Using provider defaults. Set reasoning effort in model settings.'
+                    )}
+              </p>
+            )}
           </TabsContent>
         )}
       </Tabs>

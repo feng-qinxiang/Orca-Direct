@@ -4003,6 +4003,20 @@
       "behind": "Waiting — a message ahead needs attention",
       "closed": "Not sent before Orca closed"
     },
+    "direct": {
+      "system": "System default",
+      "child": "Subagent",
+      "main": "Provider model",
+      "missing": "Unavailable · Choose again",
+      "follow": "Follow main model",
+      "retry": "Could not verify the selection. Reopen to check the current model.",
+      "lock": "Finish the turn, resolve requests and clear the queue to switch providers.",
+      "effort": "Fixed effort · {{level}}",
+      "auto": "Effort set by provider",
+      "childWarning": "Subagent tasks and chat context may be sent to {{target}}.",
+      "warning": "Chat history, tool context and subagent tasks may be sent to {{target}}. Changing the main provider resets the subagent to follow it.",
+      "apply": "Switch provider"
+    },
     "sessionOptionPickers": {
       "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",
       "title": "Chat options",

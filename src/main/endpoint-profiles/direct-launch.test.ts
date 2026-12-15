@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
+import { json } from 'node:stream/consumers'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -13,6 +14,11 @@ import {
   getDirectLaunch,
   removeDirectProfile
 } from './direct-launch'
+import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { directModelsMethod } from '../runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-direct-models'
+import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { directChat } from './direct-chat'
 import { getSessionDirectLaunch, saveChatSelection } from './direct-session-bindings'
 import { directLifetime, DirectLifetime } from './direct-lifetime'
@@ -23,7 +29,11 @@ import { planDirectTerminal } from './agent-launch'
 let root: string
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true,
-  getAppEnvironment: () => ({ getPath: () => root, getVersion: () => '1.4.309' })
+  getAppEnvironment: () => ({
+    getPath: () => root,
+    isPackaged: () => false,
+    getVersion: () => '1.4.309'
+  })
 }))
 vi.mock('./keychain', () => ({ credential: vi.fn() }))
 
@@ -54,8 +64,22 @@ it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
         models: ['first', 'second']
       })
       const { id } = profile
+      const restricted = {
+        ...profile,
+        modelSettings: { first: { agents: ['claude'], alias: 'Write', favorite: true } }
+      }
+      await saveDirectProfile(restricted)
+      await expect(selectDirectModel('codex', { id, model: 'first' })).rejects.toThrow(
+        'no longer available'
+      )
+      await expect(
+        saveChatSelection('codex', randomUUID(), false, null, { id, model: 'first' })
+      ).rejects.toThrow('Review')
       await selectDirectModel('claude', { id, model: 'first' })
       await selectDirectModel('codex', { id, model: 'second' })
+      await expect(
+        saveDirectProfile({ ...profile, modelSettings: { first: { agents: [] } } })
+      ).rejects.toThrow('active model')
       const claude = await planDirectTerminal('claude', `claude --model old -- 'quoted prompt'`, {})
       expect(claude?.env.ANTHROPIC_API_KEY === apiKey).toBe(true)
       expect(claude?.env.ANTHROPIC_BASE_URL).toBe('https://example.invalid')
@@ -206,7 +230,56 @@ it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
       await rig.settleAccepted(turn, 'first')
       const handle = rig.store.getRecord(sessionId)?.providerHandleChain[0]?.handle.nativeId
       expect(handle).toBeTruthy()
-      expect((await directChat(sessionId, 'claude', change))?.selected).toEqual(choice)
+      const dispatcher = new RpcDispatcher({
+        runtime: new OrcaRuntimeService(partialRuntimeStore()),
+        methods: [directModelsMethod]
+      })
+      const request = {
+        id: randomUUID(),
+        authToken: randomUUID(),
+        method: 'agentSession.directModels',
+        params: { sessionId, agent: 'claude', catalog: true }
+      }
+      const phone = {
+        clientKind: 'mobile' as const,
+        pairedDeviceId: randomUUID(),
+        callerScope: { kind: 'mobile' as const },
+        clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
+      }
+      const fence = rig.store.getRecord(sessionId)!.lease.runtimeFence
+      const read = await dispatcher.dispatch(request, phone)
+      if (!read.ok) {
+        throw new Error('Phone read failed')
+      }
+      expect(JSON.parse(JSON.stringify(read.result))).toEqual({
+        selected: null,
+        fence,
+        hideEffort: false,
+        profiles: [{ id: p.id, name: 'Local', models: [{ model: 'writer' }, { model: 'other' }] }]
+      })
+      const write = { ...request, params: { ...request.params, change: { ...change, fence } } }
+      const shared = {
+        kind: 'bot-share' as const,
+        botId: randomUUID(),
+        accountId: randomUUID(),
+        workspaceTier: true as const
+      }
+      expect((await dispatcher.dispatch(write, { ...phone, callerScope: shared })).ok).toBe(false)
+      expect(
+        await dispatcher.dispatch(write, { ...phone, pairedDeviceId: undefined })
+      ).toMatchObject({ ok: true, result: null })
+      expect(
+        await dispatcher.dispatch(
+          { ...write, params: { ...request.params, change: { ...change, fence: fence + 1 } } },
+          phone
+        )
+      ).toMatchObject({ ok: true, result: null })
+      expect((await directChat(sessionId, 'claude'))?.selected).toBeNull()
+      expect(await dispatcher.dispatch(write, phone)).toMatchObject({
+        ok: true,
+        result: { selected: choice }
+      })
+      expect((await directChat(sessionId, 'claude'))?.selected).toEqual(choice)
       expect(rig.host.agentRunning(sessionId)).toBe(false)
       expect(rig.store.getRecord(sessionId)?.providerHandleChain[0]?.handle.nativeId).toBe(handle)
       const {
@@ -261,6 +334,91 @@ it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
     } finally {
       setStructuredAgentSessionHost(null)
       await rig.dispose()
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
+  'keeps same-provider main and child protocols, model IDs and effort independent',
+  async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-model-routes-'))
+    const key = randomUUID()
+    vi.mocked(credential).mockResolvedValue(key)
+    const received: unknown[] = []
+    const server = createServer(async (req, res) => {
+      const body = await json(req)
+      if (body && typeof body === 'object' && 'model' in body) {
+        received.push([
+          req.url,
+          body.model,
+          'reasoning_effort' in body ? body.reasoning_effort : null
+        ])
+      }
+      res.setHeader('content-type', 'application/json')
+      res.end(
+        JSON.stringify(
+          req.url === '/v1/messages'
+            ? { type: 'message', content: [{ type: 'text', text: 'ok' }] }
+            : { choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }
+        )
+      )
+    })
+    const lifetime = new DirectLifetime()
+    try {
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      const address = server.address()
+      if (!address || typeof address === 'string') {
+        throw new Error('Missing station address.')
+      }
+      const {
+        profiles: [p]
+      } = await saveDirectProfile({
+        name: 'Local',
+        baseUrl: `http://127.0.0.1:${address.port}/v1`,
+        agents: ['claude'],
+        auth: 'bearer',
+        apiKey: key,
+        models: ['main', 'child'],
+        chatCompletions: true,
+        modelSettings: {
+          main: { chatCompletions: false },
+          child: { effort: 'low', alias: 'Quick' }
+        }
+      })
+      const session = randomUUID()
+      await saveChatSelection('claude', session, true, null, {
+        id: p.id,
+        model: 'main',
+        subagent: { id: p.id, model: 'child' }
+      })
+      const launch = await directLifetime.run(lifetime, () =>
+        getSessionDirectLaunch('claude', session, true)
+      )
+      if (!launch || !('subagentModel' in launch) || !launch.subagentModel) {
+        throw new Error('Missing child route.')
+      }
+      for (const model of ['main', launch.subagentModel]) {
+        const response = await fetch(`${launch.baseUrl}/v1/messages`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${launch.apiKey}` },
+          body: JSON.stringify({
+            model,
+            output_config: { effort: 'high' },
+            messages: [{ role: 'user', content: 'hello' }]
+          })
+        })
+        await response.text()
+        expect(response.status).toBe(200)
+      }
+      expect(received).toEqual([
+        ['/v1/messages', 'main', null],
+        ['/v1/chat/completions', 'child', 'low']
+      ])
+    } finally {
+      lifetime.abort()
+      server.close()
       await rm(root, { recursive: true, force: true })
     }
   }

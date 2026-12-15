@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslate } from '@/i18n/use-translate'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { DirectChatModel } from './direct-chat-model'
-import type {
-  DirectAgent,
-  DirectChat,
-  DirectSelection,
-  DirectProfilesApi
+import {
+  directModelLabel,
+  directEffort,
+  directChatPick,
+  type DirectAgent,
+  type DirectChat,
+  type DirectSelection,
+  type DirectProfilesApi
 } from '../../../../../../shared/agent-accounts/direct-profiles'
 
 export function NativeChatDirectProviderPicker({
@@ -14,13 +17,15 @@ export function NativeChatDirectProviderPicker({
   sessionId,
   agent,
   working,
+  queued = false,
   visible,
   children
 }: {
-  api: Pick<DirectProfilesApi, 'chat'>
+  api: Pick<DirectProfilesApi, 'chat' | 'onChatChanged'>
   sessionId: string
   agent: DirectAgent
   working: boolean
+  queued?: boolean
   visible: boolean
   children?: ReactNode
 }): React.JSX.Element {
@@ -69,12 +74,18 @@ export function NativeChatDirectProviderPicker({
     refresh()
     window.addEventListener('orca-direct-profiles-changed', refresh)
     window.addEventListener('focus', refresh)
+    const unsubscribe = api.onChatChanged?.((id) => {
+      if (id === sessionId) {
+        refresh()
+      }
+    })
     return () => {
+      unsubscribe?.()
       revision.current += 1
       window.removeEventListener('orca-direct-profiles-changed', refresh)
       window.removeEventListener('focus', refresh)
     }
-  }, [visible, refresh])
+  }, [visible, refresh, api, sessionId])
   const control = useMemo(() => {
     if (!chat || (!chat.profiles.length && !chat.selected)) {
       return null
@@ -86,13 +97,20 @@ export function NativeChatDirectProviderPicker({
     const child = selected?.subagent
     const fallback = t('accounts.direct.default', 'System default')
     const unavailable = t('accounts.direct.unavailable', 'Unavailable · Choose again')
+    const display = main && directModelLabel(main, selected.model)
+    const { effort, hideEffort } = directEffort(main, agent, selected?.model)
     const label = !selected
       ? fallback
-      : !main
+      : !main || !display
         ? unavailable
-        : profiles.some((p) => p !== main && p.models.includes(selected.model))
-          ? `${main.name} / ${selected.model}`
-          : selected.model
+        : profiles.some(
+              (p) =>
+                p !== main &&
+                (p.models.includes(display) ||
+                  (p.modelSettings && p.models.some((id) => directModelLabel(p, id) === display)))
+            )
+          ? `${main.name} / ${display}`
+          : display
     const detail = [
       main && `${main.name} / ${selected.model}`,
       child &&
@@ -101,25 +119,17 @@ export function NativeChatDirectProviderPicker({
       .filter(Boolean)
       .join(' · ')
     async function select(picked: DirectSelection | null, child: boolean) {
-      if (working || busy) {
+      if (working || queued || busy) {
         return false
       }
       const current = selected
-      const choice =
-        child && current
-          ? { ...current, subagent: picked ?? undefined }
-          : picked && {
-              ...picked,
-              subagent: current?.id === picked.id ? current.subagent : undefined
-            }
-      const destination = child ? (choice?.subagent ?? choice) : choice
-      const previous = child ? (current?.subagent ?? current) : current
+      const { choice, destination, crossProvider } = directChatPick(current, picked, child)
       const target = profiles.find((p) => p.id === destination?.id)
       setBusy(true)
       setError(null)
       try {
         if (
-          destination?.id !== previous?.id &&
+          crossProvider &&
           !(await confirm({
             title: t('accounts.direct.switchLabel', 'Switch provider'),
             subtitle: target
@@ -161,8 +171,18 @@ export function NativeChatDirectProviderPicker({
         setBusy(false)
       }
     }
-    return { chat, agent, label, detail, disabled: working || busy, select }
-  }, [chat, agent, working, busy, t, api, sessionId, confirm])
+    return {
+      chat,
+      agent,
+      label,
+      detail,
+      hideEffort,
+      effort,
+      queued,
+      disabled: working || queued || busy,
+      select
+    }
+  }, [chat, agent, working, queued, busy, t, api, sessionId, confirm])
   return (
     <DirectChatModel.Provider value={control}>
       {error ? (

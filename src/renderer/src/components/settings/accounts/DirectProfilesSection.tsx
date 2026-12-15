@@ -1,6 +1,7 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getDirectSearchEntries } from './accounts-direct-search'
+import { DirectModelEditor } from './DirectModelEditor'
 import { DirectModelRows } from './DirectModelRows'
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -246,6 +247,7 @@ export function DirectProfilesSection({
               'You can also enter IDs manually. Confirm that the provider supports the selected protocols.'
             )}
           </p>
+          {data.models.length > 0 && <DirectModelEditor draft={data} setDraft={setDraft} />}
           {confirm && (
             <p role="alert" className="text-sm text-destructive">
               {t(

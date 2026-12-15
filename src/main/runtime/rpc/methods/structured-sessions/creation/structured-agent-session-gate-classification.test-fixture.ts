@@ -60,6 +60,7 @@ export const WORK_METHODS = [
       agent: 'codex'
     }
   },
+  { method: 'agentSession.directModels', params: { sessionId: SESSION, agent: 'claude' } },
   { method: 'agentSession.ensure', params: attachParams() },
   { method: 'agentSession.send', params: sendParams() },
   {

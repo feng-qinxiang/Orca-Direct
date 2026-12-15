@@ -23,6 +23,7 @@ export function NativeChatStructuredDockFooter({
   install,
   setupFailedInCard,
   composerStopControls,
+  hasQueuedMessages,
   steerHead,
   transport,
   notices,
@@ -39,6 +40,7 @@ export function NativeChatStructuredDockFooter({
   }
   setupFailedInCard: boolean
   composerStopControls: Partial<ComposerProps>
+  hasQueuedMessages: boolean
   steerHead: ComposerProps['steerHead']
   transport: ComposerProps['structuredTransport']
   notices: ComposerProps['notices']
@@ -76,6 +78,7 @@ export function NativeChatStructuredDockFooter({
           sessionId={pane.sessionId}
           agent={agent}
           working={Boolean(composerStopControls.isWorking)}
+          queued={hasQueuedMessages}
           visible={pane.isVisible}
         >
           {composer}

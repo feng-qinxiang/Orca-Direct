@@ -367,7 +367,11 @@ function NativeChatSessionOptionPickersInner({
     return null
   }
   const options = sortNativeChatSessionOptions(surface ? snapshot : [])
-    .filter((descriptor) => descriptor.id !== 'interactionMode')
+    .filter(
+      (descriptor) =>
+        descriptor.id !== 'interactionMode' &&
+        !(directModel?.hideEffort && descriptor.id === 'effort')
+    )
     .map((descriptor) => withPendingValue(descriptor, pending.get(descriptor.id) ?? null))
 
   const markPending = (id: string) => (pick: PendingPick | null) =>

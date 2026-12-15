@@ -391,6 +391,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 install={install}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                 composerStopControls={bot.stopControls.composer}
+                hasQueuedMessages={submits.queuedMessages.cards.length > 0}
                 steerHead={bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead}
                 transport={transport}
                 notices={notices}

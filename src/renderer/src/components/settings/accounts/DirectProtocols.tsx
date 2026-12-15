@@ -3,6 +3,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import {
   directAgents,
+  directUsesChat,
   directAgentIds as agents,
   type DirectDraft
 } from '../../../../../shared/agent-accounts/direct-profiles'
@@ -55,15 +56,18 @@ export function DirectProtocols({
           )}
         </Label>
       )}
-      {draft.agents.includes('claude') && !draft.chatCompletions && (
-        <Label className="flex items-center">
-          <Checkbox
-            checked={draft.auth === 'api-key'}
-            onCheckedChange={(v) => setDraft({ ...draft, auth: v === true ? 'api-key' : 'bearer' })}
-          />
-          {t('accounts.direct.auth', 'Use x-api-key for Claude Code instead of Bearer')}
-        </Label>
-      )}
+      {draft.agents.includes('claude') &&
+        (!draft.chatCompletions || draft.models.some((id) => !directUsesChat(draft, id))) && (
+          <Label className="flex items-center">
+            <Checkbox
+              checked={draft.auth === 'api-key'}
+              onCheckedChange={(v) =>
+                setDraft({ ...draft, auth: v === true ? 'api-key' : 'bearer' })
+              }
+            />
+            {t('accounts.direct.auth', 'Use x-api-key for Claude Code instead of Bearer')}
+          </Label>
+        )}
     </>
   )
 }

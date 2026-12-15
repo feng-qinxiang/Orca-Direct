@@ -15,7 +15,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      ORCA_LOCAL_BUILD_VERSION: 1.4.310-local.direct.5
+      ORCA_LOCAL_BUILD_VERSION: 1.4.310-local.direct.6
       ORCA_COMPUTER_MACOS_SIGN_IDENTITY: '-'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       NODE_OPTIONS: --max-old-space-size=6144

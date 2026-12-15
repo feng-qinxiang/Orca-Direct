@@ -218,6 +218,11 @@ const api = {
   directProfiles:
     process.platform === 'darwin' || process.platform === 'win32'
       ? {
+          onChatChanged: (callback) => {
+            const listener = (_event: Electron.IpcRendererEvent, id: string) => callback(id)
+            ipcRenderer.on('directProfiles:chatChanged', listener)
+            return () => ipcRenderer.removeListener('directProfiles:chatChanged', listener)
+          },
           chat: (id, tool, change) => ipcRenderer.invoke('directProfiles:chat', id, tool, change),
           list: () => ipcRenderer.invoke('directProfiles:list'),
           save: (draft) => ipcRenderer.invoke('directProfiles:save', draft),

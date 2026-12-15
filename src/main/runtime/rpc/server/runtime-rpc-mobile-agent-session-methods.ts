@@ -27,6 +27,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.setOption',
   'agentSession.setTargetSelection',
   'agentSession.handoffStatus',
+  'agentSession.directModels',
   'agentSession.options',
   'agentSession.modelCatalog',
   'agentSession.conversationCommand',

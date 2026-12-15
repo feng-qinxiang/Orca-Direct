@@ -1,3 +1,5 @@
+import { directChangeSchema } from '../../agent-accounts/direct-binding-schema'
+import { directAgentIds } from '../../agent-accounts/direct-profiles'
 import * as z from 'zod'
 import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
 import { CompactInstructions } from './structured-agent-session-message-params'
@@ -40,6 +42,14 @@ export {
 
 /** One relaunch cannot offer more chats than a profile plausibly holds. */
 export const MAX_RESTART_RESUME_SESSIONS = 512
+
+export const DirectModelsParams = lazyZodSchema(() =>
+  OptionsParams.extend({
+    agent: z.enum(directAgentIds),
+    catalog: z.boolean().optional(),
+    change: directChangeSchema.extend({ fence: z.number().int().nonnegative() }).optional()
+  }).strict()
+)
 
 export const CommandsParams = lazyZodSchema(() =>
   OptionsParams.extend({ pickedAgent: PickedAgent.optional() }).strict()

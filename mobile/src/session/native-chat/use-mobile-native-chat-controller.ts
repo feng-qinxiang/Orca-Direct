@@ -218,6 +218,11 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     useMobileNativeChatSessionOptionController({
       client,
       activeChatStructured,
+      directSession: agentSessionHostSupport?.directModels ? activeChatSessionId : null,
+      connected: connState === 'connected',
+      directBlocked: !!(
+        structuredNativeChat.queued.cards.length || structuredNativeChat.actionablePromptIds?.length
+      ),
       activeSessionTabId,
       agent: activeChatResolution?.agent ?? null,
       dispatchCommand: handleNativeChatDispatchCommand,

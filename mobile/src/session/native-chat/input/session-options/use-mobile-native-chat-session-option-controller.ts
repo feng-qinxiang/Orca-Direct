@@ -1,3 +1,6 @@
+import { directAgentIds } from '../../../../../../src/shared/agent-accounts/direct-profiles'
+import { AGENT_SESSION_DIRECT_MODELS_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { useRouteRelaysCapability } from '../../../../worktree/execution-hosts/workspace-server-context'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileNativeChatModelDiscovery } from './use-mobile-native-chat-model-discovery'
 import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
@@ -35,6 +38,9 @@ function supportsMobileModelDiscovery(
 
 export function useMobileNativeChatSessionOptionController(args: {
   client?: RpcClient | null
+  directSession?: string | null
+  connected?: boolean
+  directBlocked?: boolean
   activeChatStructured: boolean
   activeSessionTabId: string | null
   agent: string | null
@@ -89,6 +95,19 @@ export function useMobileNativeChatSessionOptionController(args: {
   }, [activeSessionTabId, isTabChatView, toggleTabChatView])
 
   const client = args.client ?? null
+  const relaysDirect = useRouteRelaysCapability(AGENT_SESSION_DIRECT_MODELS_CAPABILITY)
+  const directAgent =
+    activeChatStructured && relaysDirect && args.connected && args.directSession
+      ? directAgentIds.find((id) => id === agent)
+      : undefined
+  const generation = client?.getGeneration?.()
+  const directTarget = useMemo(
+    () =>
+      directAgent && client && args.directSession
+        ? { client, sessionId: args.directSession, agent: directAgent, hostId, generation }
+        : undefined,
+    [directAgent, client, args.directSession, hostId, generation]
+  )
   const catalog = agent ? getAgentSessionOptionCatalog(agent) : null
   const { models: discoveredModels, demand: demandModelCatalog } =
     useMobileNativeChatModelDiscovery({
@@ -165,12 +184,25 @@ export function useMobileNativeChatSessionOptionController(args: {
     () =>
       activeChatStructured
         ? structuredController
-          ? { controller: structuredController, isWorking }
+          ? {
+              controller: structuredController,
+              isWorking,
+              directTarget,
+              directBlocked: args.directBlocked || structured.heldPick
+            }
           : null
         : terminalController.snapshot.length > 0
           ? { controller: terminalController, isWorking }
           : null,
-    [activeChatStructured, isWorking, structuredController, terminalController]
+    [
+      activeChatStructured,
+      isWorking,
+      structuredController,
+      terminalController,
+      directTarget,
+      structured.heldPick,
+      args.directBlocked
+    ]
   )
 
   return { nativeChatSessionOptions, recordCommand: sessionOptions.recordCommand }

@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { credential } from './keychain'
 import { z } from 'zod'
-import type {
-  DirectAgent,
-  DirectProfile,
-  DirectState
+import {
+  directModelAllowed,
+  directUsesChat,
+  type DirectAgent,
+  type DirectProfile,
+  type DirectState
 } from '../../shared/agent-accounts/direct-profiles'
 import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
@@ -27,7 +29,14 @@ function parseDraft(data: unknown) {
   if (!parsed.success) {
     throw new Error('Check the provider name, HTTPS base URL, key, tools and model IDs.')
   }
-  return parsed.data
+  const draft = parsed.data
+  if (draft.modelSettings) {
+    const ids = new Set(draft.models)
+    draft.modelSettings = Object.fromEntries(
+      Object.entries(draft.modelSettings).filter(([id]) => ids.has(id))
+    )
+  }
+  return draft
 }
 
 export async function saveDirectProfile(data: unknown): Promise<DirectState> {
@@ -49,7 +58,10 @@ export async function saveDirectProfile(data: unknown): Promise<DirectState> {
       if (!selection || selection.id !== id) {
         continue
       }
-      if (!next.agents.includes(agent.parse(name)) || !next.models.includes(selection.model)) {
+      if (
+        !directModelAllowed(next, agent.parse(name), selection.model) ||
+        !next.models.includes(selection.model)
+      ) {
         throw new Error('Switch the active model before removing it.')
       }
       selection.id = next.id
@@ -82,7 +94,7 @@ export function selectDirectModel(tool: unknown, value: unknown): Promise<Direct
       return
     }
     const p = current.profiles.find((item) => item.id === selected.id)
-    if (!p?.agents.includes(name) || !p.models.includes(selected.model)) {
+    if (!p || !directModelAllowed(p, name, selected.model) || !p.models.includes(selected.model)) {
       throw new Error('Provider or model no longer available.')
     }
     current.bindings[name] = selected
@@ -196,16 +208,15 @@ export async function resolveDirectLaunch(
   if (!p) {
     return undefined
   }
-  async function endpoint(profile: DirectProfile & { model: string }) {
+  async function endpoint(profile: DirectProfile & { model: string }, existingKey?: string) {
     const baseUrl = directBaseUrl(profile.baseUrl, translates(profile, tool) ? 'opencode' : tool)
-    return { ...profile, baseUrl, apiKey: await credential(profile, 'read') }
+    return { ...profile, baseUrl, apiKey: existingKey ?? (await credential(profile, 'read')) }
   }
   const main = await endpoint(p)
   if ((tool === 'claude' || tool === 'codex') && (p.chatCompletions || subagent)) {
     const { openDirectProxy } = await import('./direct-proxy')
     const child =
-      subagent &&
-      (subagent.id === p.id ? { ...main, model: subagent.model } : await endpoint(subagent))
+      subagent && (await endpoint(subagent, subagent.id === p.id ? main.apiKey : undefined))
     return { ...p, ...(await openDirectProxy(tool, main, child)) }
   }
   return main
@@ -228,8 +239,8 @@ export function resolveDirectSelection(
     return undefined
   }
   const p = current.profiles.find((item) => item.id === selected.id)
-  if (!p || !p.agents.includes(tool) || !p.models.includes(selected.model)) {
+  if (!p || !directModelAllowed(p, tool, selected.model) || !p.models.includes(selected.model)) {
     throw new Error('Review the selected model in AI Provider Accounts.')
   }
-  return { ...p, model: selected.model }
+  return { ...p, model: selected.model, chatCompletions: directUsesChat(p, selected.model) }
 }

@@ -1,6 +1,9 @@
 import { useTranslate } from '@/i18n/use-translate'
 import {
   directAgents,
+  directModelLabel,
+  directModelSettings,
+  directModelsForTool,
   directAgentIds as agents,
   type DirectState,
   type DirectAgent,
@@ -21,11 +24,12 @@ export function DirectModelRows({
   const search = t('accounts.direct.search', 'Search providers or models')
   return (
     <>
-      {' '}
       {agents.map((a) => {
         const selected = state.bindings[a]
         const provider = state.profiles.find((p) => p.id === selected?.id)
-        const compatible = state.profiles.filter((p) => p.agents.includes(a))
+        const compatible = state.profiles
+          .map((p) => ({ ...p, models: directModelsForTool(p, a) }))
+          .filter((p) => p.models.length > 0)
         return (
           <SettingsRow
             key={a}
@@ -49,8 +53,9 @@ export function DirectModelRows({
                     heading: p.name,
                     options: p.models.map((model) => ({
                       value: `${p.id}:${model}`,
-                      label: model,
-                      keywords: [p.name]
+                      label: directModelLabel(p, model),
+                      detail: directModelSettings(p, model)?.alias ? model : undefined,
+                      keywords: [p.name, model]
                     }))
                   }))
                 ]}

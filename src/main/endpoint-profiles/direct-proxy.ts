@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import type { DirectProfile } from '../../shared/agent-accounts/direct-profiles'
+import {
+  directModelSettings,
+  type DirectProfile
+} from '../../shared/agent-accounts/direct-profiles'
 import { API_RESPONSE_MAX_BYTES } from '../../shared/network/fetch-response-body'
 import { anthropicReply, anthropicRequest } from './anthropic-bridge'
 import { responsesReply, responsesRequest } from './responses-bridge'
@@ -101,7 +104,26 @@ export async function openDirectProxy(tool: 'claude' | 'codex', main: Endpoint, 
       }
       const stream = body.stream === true
       const convert = route.chatCompletions
-      const payload = convert ? request(body, route.model) : { ...body, model: route.model }
+      const payload: Record<string, unknown> = convert
+        ? request(body, route.model)
+        : { ...body, model: route.model }
+      const effort = convert && directModelSettings(route, route.model)?.effort
+      if (effort === 'follow' && claude) {
+        const config = body.output_config
+        if (
+          config &&
+          typeof config === 'object' &&
+          'effort' in config &&
+          (config.effort === 'low' ||
+            config.effort === 'medium' ||
+            config.effort === 'high' ||
+            config.effort === 'xhigh')
+        ) {
+          payload.reasoning_effort = config.effort
+        }
+      } else if (effort && effort !== 'follow') {
+        payload.reasoning_effort = effort
+      }
       const headers = new Headers({
         'content-type': 'application/json',
         accept: stream ? 'text/event-stream' : 'application/json'

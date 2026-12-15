@@ -22,6 +22,7 @@ import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY,
   AGENT_SESSION_MCP_RUNTIME_CAPABILITY,
+  AGENT_SESSION_DIRECT_MODELS_CAPABILITY,
   AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
@@ -99,6 +100,7 @@ export type StructuredAgentSessionHostSupport = {
   mcp?: boolean
   /** The host answers a phone's `agentSession.accountUsage` for `/usage`. */
   phoneAccountUsage?: boolean
+  directModels?: boolean
   /** Older hosts advertise rewind but refuse it from a phone. */
   phoneRewind?: boolean
   /** The host snapshots workspace files per turn and accepts `restoreFiles` on rewind. */
@@ -159,6 +161,7 @@ export function structuredAgentSessionHostSupport(
     ),
     phoneThreadGoal: capabilities.includes(AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY),
     mcp: capabilities.includes(AGENT_SESSION_MCP_RUNTIME_CAPABILITY),
+    directModels: capabilities.includes(AGENT_SESSION_DIRECT_MODELS_CAPABILITY),
     phoneAccountUsage: capabilities.includes(AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY),
     phoneRewind: capabilities.includes(AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY),
     rewindFiles: capabilities.includes(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY),

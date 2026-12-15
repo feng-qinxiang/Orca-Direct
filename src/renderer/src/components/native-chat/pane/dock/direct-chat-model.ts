@@ -1,6 +1,7 @@
 import type {
   DirectAgent,
   DirectChat,
+  DirectModelSettings,
   DirectSelection
 } from '../../../../../../shared/agent-accounts/direct-profiles'
 import type { SessionOptionDescriptor } from '../../../../../../shared/native-chat/input/native-chat-session-options'
@@ -11,6 +12,9 @@ export type DirectModelControl = {
   agent: DirectAgent
   label: string
   detail: string
+  hideEffort?: boolean
+  effort?: DirectModelSettings['effort']
+  queued?: boolean
   disabled: boolean
   select: (picked: DirectSelection | null, child: boolean) => Promise<boolean>
 }
