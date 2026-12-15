@@ -1,3 +1,4 @@
+import { CodexTurnOutput } from './codex-turn-output'
 import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage
@@ -81,6 +82,7 @@ export class CodexContextUsageTracker {
   private readonly latestByTurn = new Map<string, AgentSessionContextUsage>()
   private readonly releaseFlush: (() => void) | undefined
   private livePublished = false
+  private readonly output = new CodexTurnOutput()
 
   constructor(private readonly sink: StructuredAgentSessionEventSink) {
     this.releaseFlush = sink.bindLiveText?.({
@@ -134,8 +136,13 @@ export class CodexContextUsageTracker {
     this.publishLiveContextUsage(contextUsage)
   }
 
+  startOutput(threadId: string, turnId: string): void {
+    this.output.start(threadId, turnId)
+  }
+
   recordPrimary(primaryThreadId: string | null, input: CodexContextUsageRecordInput): void {
     if (input.threadId === primaryThreadId) {
+      this.output.observe(input.threadId, input.params, input.activeTurns)
       this.record(input)
     }
   }
@@ -168,7 +175,12 @@ export class CodexContextUsageTracker {
       return null
     }
     const usage = this.forTurn(sessionId, turnId)
-    return usage ? { ...lifecycle, contextUsage: usage } : lifecycle
+    const outputTokens = this.output.forTurn(turnId)
+    return {
+      ...lifecycle,
+      ...(usage ? { contextUsage: usage } : {}),
+      ...(outputTokens && lifecycle.outcome === 'success' ? { outputTokens } : {})
+    }
   }
 
   turnSettledForScope(
@@ -201,6 +213,7 @@ export class CodexContextUsageTracker {
   }
 
   sessionSettled(sessionId: string, wroteTurnIds: ReadonlySet<string>): void {
+    this.output.reset()
     const writtenKeys = new Set(
       [...wroteTurnIds].map((turnId) =>
         agentJournalItemKey(codexTurnLifecycleIdentity(sessionId, turnId))
@@ -221,6 +234,7 @@ export class CodexContextUsageTracker {
   }
 
   compacted(): void {
+    this.output.reset()
     this.throttle.clear()
     this.latestByTurn.clear()
     this.clearLiveContextUsage()

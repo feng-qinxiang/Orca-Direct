@@ -147,6 +147,7 @@ export function publishCodexTurnLifecycle(input: {
   requestedAt?: number
   completedAt?: number
   durationMs?: number
+  outputTokens?: number
   /** A kept agent's replay: a start never reopens a turn the journal already holds ended. */
   neverReopen?: true
 }): StructuredAgentSessionSinkAdmission {
@@ -162,7 +163,8 @@ export function publishCodexTurnLifecycle(input: {
     ...(input.startedAt !== undefined ? { startedAt: input.startedAt } : {}),
     ...(input.requestedAt !== undefined ? { requestedAt: input.requestedAt } : {}),
     ...(input.completedAt !== undefined ? { completedAt: input.completedAt } : {}),
-    ...(input.durationMs !== undefined ? { durationMs: input.durationMs } : {})
+    ...(input.durationMs !== undefined ? { durationMs: input.durationMs } : {}),
+    outputTokens: input.outputTokens
   })
   // Anchor live counters to the host's turn-start receipt.
   const appendOptions = {

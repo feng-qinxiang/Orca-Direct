@@ -1,4 +1,4 @@
-import { DirectPolishModel } from '../../pane/dock/direct-chat-model'
+import { DirectChatModel, DirectPolishModel } from '../../pane/dock/direct-chat-model'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext, useState } from 'react'
@@ -27,7 +27,10 @@ import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButt
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
-import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
+import {
+  formatContextTokenCount,
+  type NativeChatContextUsageSummary
+} from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
@@ -123,6 +126,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const choice = useContext(DirectPolishModel)
+  const capacity = useContext(DirectChatModel)?.context
   const request = window.api?.directProfiles?.polish
   const polish =
     choice && request && polishInput && composing && !editSession && !isDictating
@@ -310,12 +314,24 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
-    ...(contextUsage
+    ...(contextUsage || capacity
       ? [
           {
             id: 'context',
-            priority: 0,
-            content: <NativeChatContextUsageRing usage={contextUsage} />
+            content: contextUsage ? (
+              <NativeChatContextUsageRing usage={contextUsage} />
+            ) : (
+              <span
+                className="inline-flex h-7 items-center text-xs tabular-nums text-muted-foreground"
+                title={t(
+                  'accounts.direct.configuredWindow',
+                  'Configured context window. Usage has not been reported yet.'
+                )}
+              >
+                {t('components.native-chat.contextUsage.title', 'Context')}{' '}
+                {formatContextTokenCount(capacity ?? 0)}
+              </span>
+            )
           }
         ]
       : []),

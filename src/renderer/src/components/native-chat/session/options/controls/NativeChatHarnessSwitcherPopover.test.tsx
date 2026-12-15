@@ -244,19 +244,14 @@ function Harness({
 
 const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
 
-it('keeps the switching-off in-chat picker and trigger identical to main', () => {
+it('keeps the live model picker available with agent switching off', () => {
   release.on = false
   const onSwitch = vi.fn()
   render(<Harness onSwitch={onSwitch} snapshot={[...LIVE, ...EFFORT_FAST]} />)
   expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
   expect(screen.queryByRole('tab')).toBeNull()
   expect(screen.getByRole('option', { name: /Sonnet 5\.5/ })).toBeTruthy()
-  const trigger = screen.getByRole('button', {
-    name: 'Model Sonnet 5.5 · Medium, Effort Med · Fast'
-  })
-  expect(trigger.querySelector('[data-agent-icon]')).toBeNull()
-  expect(trigger.getAttribute('aria-description')).toBeNull()
-  expect(trigger.querySelector('[data-composer-label]')?.textContent).toBe('Sonnet 5.5Med · Fast')
+  expect(screen.queryByRole('button', { name: 'Agents · Claude' })).toBeNull()
   expect(onSwitch).not.toHaveBeenCalled()
 })
 
@@ -288,17 +283,7 @@ it('keeps the 216px whole-row list intact with a catalog warning across search a
   expect(states).toEqual(['whole-216', 'whole-216', 'whole-216', 'whole-216'])
 })
 
-it('labels the switching trigger with 12px icon, WCAG accessible name, and aria-description', () => {
-  render(<Harness snapshot={[...LIVE, ...EFFORT_FAST]} />)
-  const trigger = screen.getByRole('button', { name: 'Sonnet 5.5 Med Fast, Claude' })
-  const label = trigger.querySelector('[data-composer-label]')!
-  const icon = label.querySelector('[data-agent-icon="claude"]')
-  expect(icon?.getAttribute('aria-hidden')).toBe('true')
-  expect(icon?.querySelector('svg')?.getAttribute('width')).toBe('12')
-  expect(label.textContent).toBe('Sonnet 5.5Med Fast')
-  expect(trigger.getAttribute('aria-description')).toBe('Medium')
-
-  cleanup()
+it('announces the pending effort and when the agent switch will apply', () => {
   render(<Harness initialPick={{ agent: 'codex', model: 'GPT-6.2-Sol', effort: 'xhigh' }} />)
   expect(
     screen
@@ -378,7 +363,7 @@ it('adds zero host-status listeners while closed and updates all three unavailab
   expect(subscribeSpy).not.toHaveBeenCalled()
   expect(getVersion).not.toHaveBeenCalled()
 
-  const trigger = screen.getByRole('button', { name: /Sonnet 5\.5/ })
+  const trigger = screen.getByRole('button', { name: 'Agents · Claude' })
   await act(async () => fireEvent.keyDown(trigger, { key: 'ArrowDown' }))
 
   await waitFor(() => {
@@ -674,7 +659,7 @@ it('discards staged browsed effort when closing and reopening without picking a 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
   )
   expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
-  const trigger = screen.getByRole('button', { name: 'Sonnet 5.5, Claude' })
+  const trigger = screen.getByRole('button', { name: 'Agents · Claude' })
   await act(async () => fireEvent.keyDown(trigger, { key: 'ArrowDown' }))
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(

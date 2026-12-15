@@ -5,6 +5,9 @@ import { DirectChatModel, DirectPolishModel } from './direct-chat-model'
 import {
   directModelLabel,
   directEffort,
+  directCapabilities,
+  directModelSettings,
+  type DirectChatEffort,
   directChatPick,
   type DirectAgent,
   type DirectChat,
@@ -98,7 +101,12 @@ export function NativeChatDirectProviderPicker({
     const fallback = t('accounts.direct.default', 'System default')
     const unavailable = t('accounts.direct.unavailable', 'Unavailable · Choose again')
     const display = main && directModelLabel(main, selected.model)
-    const { effort, hideEffort } = directEffort(main, agent, selected?.model)
+    const { effort, hideEffort, canSetEffort } = directEffort(
+      main,
+      agent,
+      selected?.model,
+      selected?.effort
+    )
     const label = !selected
       ? fallback
       : !main || !display
@@ -109,7 +117,7 @@ export function NativeChatDirectProviderPicker({
                 (p.models.includes(display) ||
                   (p.modelSettings && p.models.some((id) => directModelLabel(p, id) === display)))
             )
-          ? `${main.name} / ${display}`
+          ? `${display} · ${main.name}`
           : display
     const detail = [
       main && `${main.name} / ${selected.model}`,
@@ -118,12 +126,19 @@ export function NativeChatDirectProviderPicker({
     ]
       .filter(Boolean)
       .join(' · ')
-    async function select(picked: DirectSelection | null, child: boolean) {
+    async function select(
+      picked: DirectSelection | null,
+      child: boolean,
+      override?: { effort?: DirectChatEffort }
+    ) {
       if (working || queued || busy) {
         return false
       }
       const current = selected
       const { choice, destination, crossProvider } = directChatPick(current, picked, child)
+      if (choice && override) {
+        choice.effort = override.effort
+      }
       const target = profiles.find((p) => p.id === destination?.id)
       setBusy(true)
       setError(null)
@@ -177,6 +192,13 @@ export function NativeChatDirectProviderPicker({
       label,
       detail,
       hideEffort,
+      context: main
+        ? directCapabilities(directModelSettings(main, selected.model)).context
+        : undefined,
+      setEffort:
+        canSetEffort && selected
+          ? (value?: DirectChatEffort) => select(selected, false, { effort: value })
+          : undefined,
       effort,
       queued,
       disabled: working || queued || busy,

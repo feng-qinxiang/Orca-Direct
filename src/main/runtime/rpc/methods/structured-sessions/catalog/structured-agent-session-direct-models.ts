@@ -51,7 +51,12 @@ export const directModelsMethod = defineMethod({
     const main =
       selected &&
       chat.profiles.find((p) => p.id === selected.id && p.models.includes(selected.model))
-    const { effort, hideEffort } = directEffort(main, agent, selected?.model)
+    const { effort, hideEffort, canSetEffort } = directEffort(
+      main,
+      agent,
+      selected?.model,
+      selected?.effort
+    )
     const profiles = chat.profiles.flatMap((p) => {
       const ids = catalog
         ? p.models
@@ -86,6 +91,7 @@ export const directModelsMethod = defineMethod({
       selected,
       fence: record.lease.runtimeFence,
       hideEffort,
+      canSetEffort: canSetEffort || undefined,
       fixedEffort: hideEffort ? effort : undefined,
       catalogVersion,
       profiles: catalogVersion && catalogVersion === knownCatalog ? [] : profiles

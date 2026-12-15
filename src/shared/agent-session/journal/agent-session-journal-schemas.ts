@@ -9,6 +9,7 @@ import * as compactionSchemas from '../conversation-context/agent-session-compac
 import { BOT_JOURNAL_ITEM_BODIES } from './agent-session-journal-bot-item-schemas'
 import { BoundedPayload, ProviderFrame } from './agent-session-journal-bounded-payload-schema'
 import * as z from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AgentSessionContextUsageSchema } from '../conversation-context/agent-session-context-usage-schema'
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
@@ -167,7 +168,8 @@ const TurnLifecycleFields = {
   startedAt: z.number().finite().positive().optional(),
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),
-  durationMs: z.number().finite().nonnegative().optional()
+  durationMs: z.number().finite().nonnegative().optional(),
+  outputTokens: lazyZodSchema(() => z.number().int().positive().optional())
 }
 
 const KnownItemBody = z.discriminatedUnion('kind', [

@@ -107,10 +107,10 @@ function renderPicker(harnessSwitch: NativeChatHarnessSwitchControl, conversatio
       </NativeChatPaneLifetime>
     </TooltipProvider>
   )
-  return screen.getByRole('button', { name: /^Opus, Claude/ })
+  return screen.getByRole('button', { name: 'Agents · Claude' })
 }
 
-// Perf contract: hovering or focusing the closed model pill must not read agent catalogs,
+// Perf contract: hovering or focusing the closed agent picker must not read agent catalogs,
 // allocate acquisition observers, or arm timers; opening reads active agent first and closing cleans up.
 it('starts zero catalog reads on hover/focus, reads active agent first on open, and cleans up on close', async () => {
   const pill = renderPicker({ ...baseHarnessSwitch, worktreeId: 'wt-hover' }, 'chat-hover')

@@ -4,6 +4,7 @@ import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/li
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionAppendOptions } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { claudeResultOutcome } from './claude-result-outcome'
 import type { ClaudeCommandTurn } from './claude-command-turn'
 
@@ -18,6 +19,7 @@ export type ClaudeCurrentTurn = {
   /** Root turn whose background task notification opened this turn, when idle. */
   originTurnItemId?: string
   command?: ClaudeCommandTurn
+  partialUsage?: true
 }
 
 export function claudeCurrentTurnIdentity(turn: ClaudeCurrentTurn): AgentJournalItemIdentity {
@@ -31,6 +33,7 @@ export type ClaudeTurnEnd = {
   outcome?: AgentJournalTurnOutcome
   /** SDK-measured duration, available only on result frames. */
   durationMs?: number
+  outputTokens?: number
 }
 
 /** Failed results complete normally; cancellation or a deferred Stop verdict interrupts the turn. */
@@ -41,10 +44,13 @@ export function claudeTurnEndForResult(
 ): ClaudeTurnEnd {
   const outcome = claudeResultOutcome(message, leftToStop)
   const durationMs = message.duration_ms
+  // Streaming result.usage is per main-loop turn. Assistant frames carry placeholders.
+  const outputTokens = asRecord(message.usage)?.output_tokens
   return {
     state: outcome === undefined || outcome === 'cancellation' ? 'interrupted' : 'completed',
     completedAt,
     ...(outcome !== undefined ? { outcome } : {}),
+    ...(outcome === 'success' && typeof outputTokens === 'number' ? { outputTokens } : {}),
     ...(typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0
       ? { durationMs }
       : {})
@@ -88,13 +94,14 @@ export function claudeTurnLifecycleItem(
         ? {
             turnId,
             state: end.state,
-            ...(end.outcome === undefined ? {} : { outcome: end.outcome }),
+            outcome: end.outcome,
+            completedAt: end.completedAt,
+            durationMs: end.durationMs,
+            outputTokens: turn.partialUsage ? undefined : end.outputTokens,
             startedAt,
             ...requested,
-            completedAt: end.completedAt,
             userItemId,
-            ...origin,
-            ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })
+            ...origin
           }
         : { turnId, state: 'running', startedAt, ...requested, userItemId, ...origin }
     ),

@@ -162,7 +162,9 @@ export function AgentPickerAgentRail({
   const isSwitcher = variant === 'switcher'
   return (
     // The picker body holds one height (agentPickerBodyHeight); this row takes what its footers leave.
-    <div className={isSwitcher ? 'flex shrink-0 flex-col' : 'flex min-h-28 flex-1 flex-col'}>
+    <div
+      className={cn('@container/picker flex flex-col', isSwitcher ? 'shrink-0' : 'min-h-28 flex-1')}
+    >
       {searchRef ? (
         <div ref={searchRef} className={isSwitcher ? 'shrink-0' : 'shrink-0 px-2 pt-2 pb-1.5'} />
       ) : null}
@@ -180,9 +182,11 @@ export function AgentPickerAgentRail({
       >
         <div
           className={cn(
-            'relative shrink-0',
-            // 8px + 30px tab + 8px aligns launch rail tiles with search's px-2 inset and keeps equal gutters on both sides.
-            isSwitcher ? 'w-10' : cn('w-[46px]', searching && 'hidden')
+            'relative @container/rail shrink-0',
+            // Launch also reserves a column for effort. Collapse labels before crowding the models.
+            isSwitcher
+              ? 'w-10 @min-[340px]/picker:w-32'
+              : cn('w-[46px] @min-[500px]/picker:w-32', searching && 'hidden')
           )}
         >
           <AgentPickerAgentList {...rail} variant={variant} />

@@ -83,7 +83,7 @@ export function AgentPickerRailTab({
             }
           }}
           className={cn(
-            'relative mx-auto grid size-[30px] shrink-0 place-items-center rounded-[8px] outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
+            'relative mx-auto flex size-[30px] shrink-0 items-center justify-center gap-2 rounded-[8px] outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset @min-[96px]/rail:mx-1 @min-[96px]/rail:w-auto @min-[96px]/rail:justify-start @min-[96px]/rail:px-2',
             disabledReason
               ? 'cursor-not-allowed text-foreground opacity-40'
               : cn(
@@ -103,7 +103,13 @@ export function AgentPickerRailTab({
           {matched ? (
             <span className="absolute right-0.5 top-0.5 size-1 rounded-full bg-foreground/55" />
           ) : null}
-          {children}
+          {selected ? (
+            <span aria-hidden className="absolute left-0 h-4 w-0.5 rounded-full bg-primary" />
+          ) : null}
+          <span className="shrink-0">{children}</span>
+          <span className="hidden truncate text-xs font-medium @min-[96px]/rail:block">
+            {label}
+          </span>
         </button>
       </TooltipTrigger>
       {/* Beside the rail, so the label never covers the list. */}

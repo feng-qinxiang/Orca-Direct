@@ -108,7 +108,12 @@ export function directUsesChat(
 }
 
 export type DirectSelection = { id: string; model: string }
-export type DirectChatSelection = DirectSelection & { subagent?: DirectSelection }
+export const directEfforts = ['low', 'medium', 'high'] as const
+export type DirectChatEffort = (typeof directEfforts)[number]
+export type DirectChatSelection = DirectSelection & {
+  subagent?: DirectSelection
+  effort?: DirectChatEffort
+}
 export const directTasks = ['conversation-name', 'commit-message', 'polish'] as const
 export type DirectTask = (typeof directTasks)[number]
 export type DirectTaskModel = DirectSelection & { agent: DirectAgent }
@@ -137,6 +142,7 @@ export type DirectPhoneChat = {
     models: (DirectCapabilities & { model: string; alias?: string; favorite?: boolean })[]
   }[]
   hideEffort: boolean
+  canSetEffort?: boolean
   fixedEffort?: DirectModelSettings['effort']
 }
 
@@ -145,7 +151,7 @@ export function directChatPick(
   picked: DirectSelection | null,
   child: boolean
 ) {
-  const choice =
+  const choice: DirectChatSelection | null =
     child && current
       ? { ...current, subagent: picked ?? undefined }
       : picked && {
@@ -161,13 +167,15 @@ export function directChatPick(
 export function directEffort(
   main: DirectProfile | null | undefined,
   agent: DirectAgent,
-  model?: string
+  model?: string,
+  override?: DirectChatEffort
 ) {
   const converted =
     main && model && (agent === 'claude' || agent === 'codex') && directUsesChat(main, model)
-  const effort = converted ? directModelSettings(main, model)?.effort : undefined
+  const effort = converted ? (override ?? directModelSettings(main, model)?.effort) : undefined
   return {
     effort,
+    canSetEffort: Boolean(converted),
     hideEffort: Boolean(converted && (effort ? effort !== 'follow' : agent === 'claude'))
   }
 }

@@ -1,5 +1,7 @@
 import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
-import { memo, useId } from 'react'
+import { memo, useId, useRef } from 'react'
+import { MessageSquare, SquareTerminal } from 'lucide-react'
+import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenuItem,
@@ -11,7 +13,11 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentLaunchSetupButton, type AgentPickerSetupIdentity } from './AgentLaunchSetupButton'
 import { applyAgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
-import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
+import {
+  chatUnavailableLabel,
+  entrySetupLabel,
+  rowTitle
+} from './launch-menu/agent-menu-row-presentation'
 import {
   agentPickerSurfaceReady,
   type NewTabAgentMenuRow
@@ -109,6 +115,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
     initial?.surface ?? (mode === 'select' ? selected?.surface : undefined) ?? entry.defaultSurface
   const launchBlocked = mode !== 'select' && terminalBlocked && surface === 'terminal'
   const reasonId = useId()
+  const alternate = useRef<HTMLButtonElement>(null)
   const unavailable = entry.rows.find((row) => row.kind === 'chat-unavailable')
   const setDefault =
     onSetDefault && entry.surfaces.length ? () => onSetDefault(entry.agent) : undefined
@@ -150,6 +157,18 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
     )
   }
   const anchorShortcut = shortcutFor(surface)
+  const other = surface === 'chat' ? 'terminal' : 'chat'
+  const quickLaunch =
+    mode !== 'select' &&
+    !preset &&
+    entry.surfaces.includes(other) &&
+    agentPickerSurfaceReady(entry, other)
+      ? pickerLaunchRow(entry, other)
+      : null
+  const otherTitle = quickLaunch ? rowTitle(quickLaunch, label, t) : undefined
+  const otherBlocked = other === 'terminal' && terminalBlocked
+  const SurfaceIcon = surface === 'chat' ? MessageSquare : SquareTerminal
+  const OtherIcon = other === 'chat' ? MessageSquare : SquareTerminal
   return (
     <AgentLaunchSetupButton
       draftScope={draftScope}
@@ -205,7 +224,11 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
               (event.key === 'Enter' || event.key === ' ')
             ) {
               event.preventDefault()
-              event.currentTarget.click()
+              if (event.shiftKey && alternate.current) {
+                alternate.current.click()
+              } else {
+                event.currentTarget.click()
+              }
             }
           }}
         >
@@ -236,9 +259,46 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
                 </span>
               ) : surface === 'chat' && entrySetupLabel(entry) ? (
                 <span className="text-xs text-muted-foreground">{entrySetupLabel(entry)}</span>
+              ) : mode !== 'select' && !preset && entry.surfaces.includes(surface) ? (
+                <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                  <SurfaceIcon aria-hidden className="size-3.5" />
+                  <span className={quickLaunch && !anchorShortcut ? undefined : 'sr-only'}>
+                    {agentSurfaceName(surface, t)}
+                  </span>
+                </span>
               ) : null}
             </Button>
           </AgentDefaultContextMenu>
+          {quickLaunch ? (
+            <Button
+              ref={alternate}
+              type="button"
+              variant="secondary"
+              size="xs"
+              tabIndex={-1}
+              aria-label={otherTitle}
+              aria-keyshortcuts="Shift+Enter"
+              aria-disabled={otherBlocked || undefined}
+              title={
+                otherBlocked
+                  ? terminalPendingLabel(t)
+                  : t('agentPicker.quickLaunchShortcut', '{{action}} · Shift+Enter', {
+                      action: otherTitle ?? label
+                    })
+              }
+              onPointerUp={(event) => event.preventDefault()}
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                if (!disabled && !otherBlocked && runLaunch(quickLaunch) !== false) {
+                  closeMenu()
+                }
+              }}
+            >
+              <OtherIcon aria-hidden />
+              {agentSurfaceName(other, t)}
+            </Button>
+          ) : null}
           {trigger}
         </div>
       )}

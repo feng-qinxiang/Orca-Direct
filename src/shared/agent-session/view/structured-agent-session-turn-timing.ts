@@ -5,6 +5,7 @@ import { automaticSwitchMovedTurnItemIds } from '../journal/automatic-switch-not
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
+  AgentJournalTurnLifecycle,
   AgentJournalTurnLifecycleState
 } from '../journal/agent-session-journal-types'
 import {
@@ -139,19 +140,34 @@ export function structuredAgentTurnOpeningSendPending(
 export function completedStructuredAgentTurnSeconds(
   timing: StructuredAgentTurnTiming | null | undefined
 ): number | null {
+  const ms = completedStructuredAgentTurnMs(timing)
+  return ms === null ? null : Math.floor(ms / 1000)
+}
+
+export function completedStructuredAgentTurnMs(
+  timing:
+    | Pick<
+        AgentJournalTurnLifecycle,
+        'state' | 'startedAt' | 'completedAt' | 'durationMs' | 'requestedAt'
+      >
+    | null
+    | undefined
+): number | null {
   if (!timing || (timing.state !== 'completed' && timing.state !== 'interrupted')) {
     return null
   }
-  // A host-sent turn uses the live clock's own interval, so "Worked for" matches what it counted.
-  if (timing.requestedAt !== undefined && timing.completedAt !== undefined) {
-    return Math.max(0, Math.floor((timing.completedAt - timing.startedAt) / 1000))
+  const { startedAt, completedAt, durationMs, requestedAt } = timing
+  const interval =
+    startedAt !== undefined && completedAt !== undefined && completedAt >= startedAt
+      ? completedAt - startedAt
+      : null
+  // Prefer the live clock's own interval for host-sent turns.
+  if (requestedAt !== undefined && interval !== null) {
+    return interval
   }
-  if (timing.durationMs !== undefined) {
-    return Math.floor(timing.durationMs / 1000)
-  }
-  return timing.completedAt !== undefined
-    ? Math.max(0, Math.floor((timing.completedAt - timing.startedAt) / 1000))
-    : null
+  return durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0
+    ? durationMs
+    : interval
 }
 
 /** Convert elapsed host-only differences onto the client’s firstSeen clock to avoid skew. With hostNow, include pre-attach elapsed;

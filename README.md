@@ -6,9 +6,12 @@
 
 ## 安装
 
-- macOS Apple 芯片版下载 `Orca-Direct-macOS-arm64.zip`，解压后将 Orca Direct 拖入应用程序。此版本为本地签名，未经 Apple 公证。
-- Windows x64 版下载 `Orca-Direct-Windows-x64-Setup.exe`。此安装包没有商业代码签名，系统可能显示未知发布者。
-- 在 Releases 对照 SHA-256 校验值。更新前请退出旧的 Orca Direct。应用使用独立的产品名和配置目录，仍会使用本机已安装的 CLI 和它们的用户环境。
+从 Direct.9 起，双击安装包会先打开向导。确认安装后才会写入应用，完成后请手动启动 Orca Direct。升级前请保存工作、退出旧版，并在 Releases 对照 SHA-256 校验值。
+
+- macOS Apple 芯片版下载 `Orca-Direct-macOS-arm64.pkg`。在系统安装器里选择仅为自己安装或为本机所有用户安装。升级时请选择与旧版相同的范围，原来拖入系统“应用程序”的用户请选择所有用户。安装包无开发者签名，应用为本地签名，未经 Apple 公证，系统可能阻止安装。也可下载 `Orca-Direct-macOS-arm64.zip` 解压后手动拖入“应用程序”。
+- Windows x64 版下载 `Orca-Direct-Windows-x64-Setup.exe`。选择安装范围、确认安装目录，再点击“安装”。此安装包没有商业代码签名，系统可能显示未知发布者。
+
+应用使用独立的产品名和配置目录，仍会使用本机已安装的 CLI 和它们的用户环境。
 
 从 Direct.5 起，应用通过本仓库的 GitHub Releases 检查新版。点击下载会打开对应的发布页，请选择系统对应的安装包，核对校验值后手动安装。可在设置中关闭后台检查。Direct.4 及更早版本请跳过官方 Orca 的更新提示，从上方链接手动升级。
 

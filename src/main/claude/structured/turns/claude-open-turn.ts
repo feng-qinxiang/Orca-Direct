@@ -146,6 +146,10 @@ export class ClaudeOpenTurn {
   /** Stop or idle before the steer runs ends the turn as that step ended, not as completed. */
   holdForSteer(end: ClaudeTurnEnd): void {
     this.steerHandoffEnd = this.current ? end : null
+    // A subsequent SDK result covers only the continuation of the same displayed turn.
+    if (this.current) {
+      this.current.partialUsage = true
+    }
   }
 
   observeProviderCycleStart(): void {
@@ -259,16 +263,8 @@ export class ClaudeOpenTurn {
     // End suppressed work even when no turn is open, at the real settle time.
     this.deps.endOpenWork(this.current?.sessionId ?? null, settled.completedAt, true)
     if (this.current) {
-      this.publish(
-        this.current,
-        end,
-        contextUsage,
-        readings.ran,
-        stopped && {
-          ...stopped,
-          quotaEnd: readings.stopped
-        }
-      )
+      const stop = stopped && { ...stopped, quotaEnd: readings.stopped }
+      this.publish(this.current, end, contextUsage, readings.ran, stop)
       this.current = null
       this.cycleTurn = null
     }

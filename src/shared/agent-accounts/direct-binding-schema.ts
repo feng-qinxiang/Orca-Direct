@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { directEfforts } from './direct-profiles'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const model = lazyZodSchema(() =>
@@ -10,7 +11,10 @@ export const model = lazyZodSchema(() =>
 )
 export const bindingSchema = lazyZodSchema(() => z.strictObject({ id: z.uuid(), model }))
 export const chatBinding = lazyZodSchema(() =>
-  bindingSchema.extend({ subagent: bindingSchema.optional() })
+  bindingSchema.extend({
+    effort: z.enum(directEfforts).optional(),
+    subagent: bindingSchema.optional()
+  })
 )
 export const directChangeSchema = lazyZodSchema(() =>
   z.strictObject({ expected: chatBinding.nullable(), choice: chatBinding.nullable() })

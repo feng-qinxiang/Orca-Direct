@@ -1,6 +1,7 @@
 import type {
   DirectAgent,
   DirectChat,
+  DirectChatEffort,
   DirectModelSettings,
   DirectSelection
 } from '../../../../../../shared/agent-accounts/direct-profiles'
@@ -13,6 +14,8 @@ export type DirectModelControl = {
   label: string
   detail: string
   hideEffort?: boolean
+  context?: number
+  setEffort?: (effort?: DirectChatEffort) => Promise<boolean>
   effort?: DirectModelSettings['effort']
   queued?: boolean
   disabled: boolean

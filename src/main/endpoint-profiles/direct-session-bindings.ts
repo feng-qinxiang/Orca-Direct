@@ -1,4 +1,8 @@
-import type { DirectAgent, DirectChatSelection } from '../../shared/agent-accounts/direct-profiles'
+import {
+  directModelSettings,
+  type DirectAgent,
+  type DirectChatSelection
+} from '../../shared/agent-accounts/direct-profiles'
 import { isAgentSessionId } from '../../shared/agent-session/identity/agent-session-id'
 import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { keptProviderRelay } from '../provider-relay/provider-relay-launch-inventory'
@@ -55,6 +59,13 @@ export async function getSessionDirectLaunch(
     return undefined
   }
   const profile = resolveDirectSelection(state, tool, selected)
+  if (profile?.chatCompletions && selected.effort && (tool === 'claude' || tool === 'codex')) {
+    const model = selected.model
+    profile.modelSettings = {
+      ...profile.modelSettings,
+      [model]: { ...directModelSettings(profile, model), effort: selected.effort }
+    }
+  }
   const child = resolveDirectSelection(state, tool, selected.subagent)
   await assertChatReleased(sessionId)
   return resolveDirectLaunch(profile, tool, child)
@@ -70,6 +81,7 @@ export function checkChatChange(
   if (
     previous?.id !== expected?.id ||
     previous?.model !== expected?.model ||
+    previous?.effort !== expected?.effort ||
     previous?.subagent?.id !== expected?.subagent?.id ||
     previous?.subagent?.model !== expected?.subagent?.model
   ) {
@@ -78,7 +90,10 @@ export function checkChatChange(
   if (choice?.subagent && tool !== 'claude') {
     throw new Error('Unsupported subagent route.')
   }
-  resolveDirectSelection(store, tool, choice)
+  const profile = resolveDirectSelection(store, tool, choice)
+  if (choice?.effort && (!profile?.chatCompletions || (tool !== 'claude' && tool !== 'codex'))) {
+    throw new Error('Unsupported chat effort.')
+  }
   resolveDirectSelection(store, tool, choice?.subagent)
 }
 

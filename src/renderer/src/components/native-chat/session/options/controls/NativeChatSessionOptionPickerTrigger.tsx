@@ -1,16 +1,63 @@
-import { ChevronDown, SlidersHorizontal } from 'lucide-react'
+import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { PopoverTrigger } from '@/components/ui/popover'
+import { PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 
+function openOnArrowDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+  if (event.key === 'ArrowDown' && event.currentTarget.getAttribute('aria-expanded') !== 'true') {
+    event.preventDefault()
+    event.currentTarget.click()
+  }
+}
+export function ChatAgentTrigger({
+  agent,
+  label,
+  triggerRef
+}: {
+  agent: string
+  label: string
+  triggerRef: React.Ref<HTMLButtonElement>
+}) {
+  const t = useTranslate()
+  const title = `${t('agentPicker.agents', 'Agents')} · ${label}`
+  return (
+    <PopoverTrigger asChild>
+      <Button
+        ref={triggerRef}
+        variant="ghost"
+        size="xs"
+        type="button"
+        aria-label={title}
+        title={title}
+        data-chat-picker="agent"
+
+        onKeyDown={openOnArrowDown}
+      >
+        {isTuiAgent(agent) && (
+          <span data-agent-icon={agent} aria-hidden className="inline-flex shrink-0">
+            <AgentVariantIcon agent={agent} size={15} />
+          </span>
+        )}
+        <span
+          data-composer-label={isTuiAgent(agent) ? '' : undefined}
+          className="max-w-24 truncate"
+        >
+          {label}
+        </span>
+      </Button>
+    </PopoverTrigger>
+  )
+}
+
 export function NativeChatSessionOptionPickerTrigger({
   triggerRef,
   ...props
 }: {
-  agentIcon?: string | null
   modelLabel: string
   /** The options' values, shown after the model; empty when there are none to show. */
   optionsLabel: string
@@ -22,7 +69,6 @@ export function NativeChatSessionOptionPickerTrigger({
   disabledReason: string | null
   dispatched: boolean
   triggerRef: React.Ref<HTMLButtonElement>
-  onKeyDown: React.KeyboardEventHandler<HTMLButtonElement>
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -37,7 +83,8 @@ export function NativeChatSessionOptionPickerTrigger({
             aria-label={props.accessibleName}
             aria-description={props.ariaDescription || undefined}
             aria-disabled={props.disabled || undefined}
-            className={props.agentIcon ? 'max-w-[min(18rem,45cqw)]' : 'max-w-[min(16rem,45cqw)]'}
+            data-chat-picker="model"
+            className="max-w-[min(14rem,36cqw)] group-data-[compact=true]/toolbar:max-w-[min(8rem,25cqw)]"
             onClick={(event) => {
               if (props.disabled) {
                 event.preventDefault()
@@ -50,24 +97,16 @@ export function NativeChatSessionOptionPickerTrigger({
                 }
                 return
               }
-              props.onKeyDown(event)
+              openOnArrowDown(event)
             }}
           >
-            <span data-composer-label className="flex min-w-0 items-center gap-1">
-              {props.agentIcon && isTuiAgent(props.agentIcon) ? (
-                <span
-                  data-agent-icon={props.agentIcon}
-                  aria-hidden
-                  className="inline-flex shrink-0"
-                >
-                  <AgentVariantIcon agent={props.agentIcon} size={12} />
-                </span>
-              ) : null}
-              <span className="truncate text-chat-foreground">{props.modelLabel}</span>
-              {props.optionsLabel ? <span className="shrink-0">{props.optionsLabel}</span> : null}
-              <ChevronDown className="size-3 shrink-0" />
-            </span>
-            <SlidersHorizontal data-composer-compact-icon className="hidden size-3.5" />
+            <span className="truncate text-chat-foreground">{props.modelLabel}</span>
+            {props.optionsLabel && (
+              <span data-composer-label className="max-w-20 truncate">
+                {props.optionsLabel}
+              </span>
+            )}
+            <ChevronDown className="size-3 shrink-0 group-data-[compact=true]/toolbar:hidden" />
           </Button>
         </PopoverTrigger>
       </TooltipTrigger>
@@ -118,4 +157,77 @@ export function focusSessionOption(
       search.focus({ preventScroll: true })
     }
   }
+}
+
+export function ChatPickerPanel({
+  children,
+  harnessSwitch,
+  focusSearch,
+  requestedOptionId,
+  onFocused,
+  focusReturn,
+  onClose
+}: {
+  children: React.ReactNode
+  harnessSwitch: boolean
+  focusSearch: boolean
+  requestedOptionId: string | null
+  onFocused: () => void
+  focusReturn: {
+    onInteractOutside: (event: Event) => void
+    onCloseAutoFocus: (event: Event) => void
+  }
+  onClose: () => void
+}) {
+  return (
+    <PopoverContent
+      // Why end: the pill's label changes under an open picker; only its right edge stays put.
+      align="end"
+      side="top"
+      collisionPadding={8}
+      className={
+        harnessSwitch
+          ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
+          : 'flex w-96 max-w-(--radix-popover-content-available-width) flex-col'
+      }
+      onOpenAutoFocus={(event) => {
+        focusSessionOption(event, requestedOptionId, focusSearch)
+        onFocused()
+      }}
+      onInteractOutside={focusReturn.onInteractOutside}
+      onCloseAutoFocus={focusReturn.onCloseAutoFocus}
+      // Close through a level tooltip’s first Escape; let Radix handle search Escape after IME.
+      // Escape from a portaled child (the speed list) closes only that child.
+      onKeyDown={(event) => {
+        if (
+          event.key === 'Escape' &&
+          !(event.target instanceof HTMLInputElement) &&
+          event.target instanceof Node &&
+          event.currentTarget.contains(event.target)
+        ) {
+          onClose()
+        }
+      }}
+    >
+      {children}
+    </PopoverContent>
+  )
+}
+export function useSwitchHint(control?: NativeChatHarnessSwitchControl | null) {
+  const t = useTranslate()
+  const pendingSwitch = control?.pendingSwitch
+  const queuedSwitch = control?.queuedSwitch
+  return pendingSwitch
+    ? t(
+        'components.native-chat.harnessSwitch.pendingNextTurn',
+        'Switches to {{agent}} for your next message',
+        { agent: structuredAgentLabel(pendingSwitch.agent) }
+      )
+    : queuedSwitch
+      ? t(
+          'components.native-chat.harnessSwitch.queuedMessageSwitchesTo',
+          'Queued message switches to {{agent}}',
+          { agent: structuredAgentLabel(queuedSwitch.agent) }
+        )
+      : null
 }

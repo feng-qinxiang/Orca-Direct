@@ -1,11 +1,11 @@
+import { mobileDirectControls, CHILD, EFFORT, DEFAULT, key } from './mobile-direct-controls'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import {
   directChatPick,
-  directCapabilityLabel,
+  directEfforts,
   type DirectAgent,
-  type DirectPhoneChat,
-  type DirectSelection
+  type DirectPhoneChat
 } from '../../../../../../src/shared/agent-accounts/direct-profiles'
 import type {
   SessionOptionDescriptor,
@@ -23,13 +23,6 @@ export type DirectTarget = {
   hostId: string
   generation?: number
 }
-const MAIN = '\u0000direct'
-const CHILD = '\u0000direct-child'
-const DEFAULT = 'system'
-function key(s: DirectSelection | undefined | null) {
-  return s ? `${s.id}:${s.model}` : DEFAULT
-}
-
 export function useMobileDirectModels(
   target: DirectTarget | undefined,
   open: boolean,
@@ -128,58 +121,7 @@ export function useMobileDirectModels(
   }, [open, target, load])
   const fallback = t('chat.direct.system', 'System default')
   const controls = useMemo(() => {
-    if (!chat) {
-      return []
-    }
-    const images = t('chat.direct.images', 'Image input')
-    const tools = t('chat.direct.tools', 'Tool calls')
-    const choices = chat.profiles
-      .flatMap(({ id, name, models }) =>
-        models.map(({ model, alias, favorite, ...info }) => ({
-          value: key({ id, model }),
-          label: `${favorite ? '★ ' : ''}${alias || model}`,
-          description: [name, alias && model, directCapabilityLabel(info, images, tools)]
-            .filter(Boolean)
-            .join(' · '),
-          favorite
-        }))
-      )
-      .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite))
-    const descriptor = (child: boolean): SessionOptionDescriptor => {
-      const selected = child ? chat.selected?.subagent : chat.selected
-      const current = key(selected)
-      const available = !selected || choices.some((c) => c.value === current)
-      const label = child
-        ? t('chat.direct.child', 'Subagent')
-        : t('chat.direct.main', 'Provider model')
-      return {
-        id: child ? CHILD : MAIN,
-        description: chat.profiles.find((p) => p.id === selected?.id)?.name,
-        label,
-        transport: 'agent-session',
-        settable: true,
-        valueSource: 'applied',
-        kind: {
-          type: 'select',
-          currentValue: available ? current : undefined,
-          placeholder: t('chat.direct.missing', 'Unavailable · Choose again'),
-          choices: [
-            {
-              value: DEFAULT,
-              label: child ? t('chat.direct.follow', 'Follow main model') : fallback
-            },
-            ...choices
-          ]
-        }
-      }
-    }
-    const main = descriptor(false)
-    return target?.agent === 'claude' &&
-      chat.selected &&
-      main.kind.type === 'select' &&
-      main.kind.currentValue
-      ? [main, descriptor(true)]
-      : [main]
+    return mobileDirectControls(chat, target?.agent, t, fallback)
   }, [chat, target, t, fallback])
   const disabled = locked || saving || !data?.catalog
   async function save(pick: ReturnType<typeof directChatPick>) {
@@ -237,6 +179,20 @@ export function useMobileDirectModels(
     if (!chat || disabled || typeof value !== 'string') {
       return
     }
+    if (descriptor.id === EFFORT && chat.selected && chat.canSetEffort) {
+      const effort = directEfforts.find((level) => level === value)
+      if (!effort && value !== DEFAULT) {
+        return
+      }
+      const pick = directChatPick(chat.selected, chat.selected, false)
+      if (pick.choice && chat.selected.effort !== effort) {
+        pick.choice.effort = effort
+        void save(pick)
+      } else {
+        home()
+      }
+      return
+    }
     const child = descriptor.id === CHILD
     const index = value.indexOf(':')
     const picked =
@@ -271,7 +227,7 @@ export function useMobileDirectModels(
         )
       : chat?.hideEffort
         ? effort && effort !== 'follow'
-          ? t('chat.direct.effort', 'Fixed effort · {{level}}', {
+          ? t('chat.direct.effort', 'Reasoning effort · {{level}}', {
               level: mobileNativeChatSessionOptionSay(t)(effort)
             })
           : t('chat.direct.auto', 'Effort set by provider')

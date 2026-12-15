@@ -55,6 +55,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     requestedAt,
     completedAt,
     durationMs,
+    outputTokens,
     contextUsage: savedContextUsage,
     providerTurnId,
     originTurnItemId,
@@ -73,6 +74,9 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     ...(positiveTime(completedAt) ? { completedAt } : {}),
     ...(typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0
       ? { durationMs }
+      : {}),
+    ...(typeof outputTokens === 'number' && Number.isSafeInteger(outputTokens) && outputTokens > 0
+      ? { outputTokens }
       : {}),
     ...(isAdmissibleAgentSessionContextUsage(savedContextUsage)
       ? { contextUsage: savedContextUsage }

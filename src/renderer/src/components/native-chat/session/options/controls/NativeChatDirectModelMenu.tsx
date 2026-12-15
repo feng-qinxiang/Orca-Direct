@@ -1,6 +1,13 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, Star } from 'lucide-react'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { filterSearchableSelectGroups } from '@/components/settings/form-controls/settings-form-option-filter'
 import { useTranslate } from '@/i18n/use-translate'
@@ -34,6 +41,7 @@ function DirectModelList({
   const fallback = child
     ? t('accounts.direct.inherit', 'Follow main model')
     : t('accounts.direct.default', 'System default')
+  const [provider, setProvider] = useState('all')
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState<number | null>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -77,11 +85,13 @@ function DirectModelList({
     [profiles, fallback, t]
   )
   const rows = useMemo(() => {
-    const filtered = filterSearchableSelectGroups(groups, query).flatMap((group) => group.options)
+    const filtered = filterSearchableSelectGroups(groups, query)
+      .flatMap((group) => group.options)
+      .filter((row) => provider === 'all' || row.pick?.id === provider)
     return filtered.some((row) => row.favorite)
       ? filtered.sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite))
       : filtered
-  }, [groups, query])
+  }, [groups, query, provider])
   const keys = useMemo(() => rows.map((row) => row.key), [rows])
   const currentKey = current ? `${current.id}:${current.model}` : 'default'
   const activeIndex =
@@ -89,7 +99,7 @@ function DirectModelList({
   const { virtualItems, totalSize, scrollToIndex, scrollToOffset } = useWindowedCommandVirtualizer({
     itemKeys: keys,
     scrollElement: () => list.current,
-    estimateSize: () => 32,
+    estimateSize: () => 48,
     activeIndex,
     overscan: 4,
     initialRect: { width: 0, height: 256 }
@@ -116,6 +126,37 @@ function DirectModelList({
   }
   return (
     <Command shouldFilter={false} className="h-auto min-h-0">
+      {profiles.length > 1 && (
+        <div className="flex px-2 pb-1">
+          <Select
+            value={provider}
+            onValueChange={(value) => {
+              setProvider(value)
+              setHighlight(0)
+              scrollToOffset(0)
+              input.current?.focus()
+            }}
+          >
+            <SelectTrigger
+              size="xs"
+              className="max-w-full"
+              aria-label={t('accounts.direct.providerTab', 'Providers')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                {t('accounts.direct.allProviders', 'All providers')}
+              </SelectItem>
+              {profiles.map((profile) => (
+                <SelectItem key={profile.id} value={profile.id}>
+                  {profile.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <CommandInput
         ref={input}
         value={query}
@@ -176,22 +217,30 @@ function DirectModelList({
                       aria-label={t('accounts.direct.favorite', 'Favorite')}
                     />
                   )}
-                  <span className="min-w-0 flex-1 truncate" title={row.pick?.model ?? row.label}>
-                    {row.label}
-                    {row.pick && row.label !== row.pick.model && (
-                      <span className="ml-1 text-muted-foreground">{row.pick.model}</span>
-                    )}
-                  </span>
-                  {row.capabilities && (
-                    <span
-                      className="max-w-1/3 truncate text-muted-foreground"
-                      title={row.capabilities}
-                    >
-                      {row.capabilities}
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate font-medium" title={row.pick?.model ?? row.label}>
+                        {row.label}
+                      </span>
+                      {row.pick && row.label !== row.pick.model && (
+                        <span
+                          className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                          title={row.pick.model}
+                        >
+                          {row.pick.model}
+                        </span>
+                      )}
                     </span>
-                  )}
-                  <span className="max-w-1/3 truncate text-muted-foreground" title={row.provider}>
-                    {row.provider}
+                    {row.provider && (
+                      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span className="max-w-1/2 truncate" title={row.provider}>
+                          {row.provider}
+                        </span>
+                        <span className="ml-auto truncate tabular-nums" title={row.capabilities}>
+                          {row.capabilities}
+                        </span>
+                      </span>
+                    )}
                   </span>
                 </CommandOption>
               )
@@ -209,8 +258,7 @@ export function NativeChatDirectModelMenu({
   options,
   onPicked,
   onNative,
-  nativeAvailable,
-  switcher
+  nativeAvailable
 }: {
   control: DirectModelControl
   children: ReactNode
@@ -218,7 +266,6 @@ export function NativeChatDirectModelMenu({
   onPicked: () => void
   onNative: () => void
   nativeAvailable: boolean
-  switcher: boolean
 }) {
   const t = useTranslate()
   const { selected, profiles } = control.chat
@@ -226,7 +273,7 @@ export function NativeChatDirectModelMenu({
     control.agent === 'claude' &&
     selected &&
     profiles.some((p) => p.id === selected.id && p.models.includes(selected.model))
-  const native = nativeAvailable && (switcher || !selected)
+  const native = nativeAvailable && !selected
   const [tab, setTab] = useState(!selected && native ? 'native' : 'main')
   const active = (tab === 'child' && !showChild) || (tab === 'native' && !native) ? 'main' : tab
   const child = selected?.subagent
@@ -258,11 +305,7 @@ export function NativeChatDirectModelMenu({
           )}
           {native && (
             <TabsTrigger value="native" className="min-w-0">
-              <span className="truncate">
-                {switcher
-                  ? t('agentPicker.agents', 'Agents')
-                  : t('accounts.direct.default', 'System default')}
-              </span>
+              <span className="truncate">{t('accounts.direct.default', 'System default')}</span>
             </TabsTrigger>
           )}
         </TabsList>
@@ -296,23 +339,6 @@ export function NativeChatDirectModelMenu({
               onPicked={onPicked}
             />
             {active === 'main' && options}
-            {active === 'main' && control.hideEffort && (
-              <p className="px-3 py-2 text-xs text-muted-foreground">
-                {control.effort
-                  ? t('accounts.direct.fixedEffort', 'Model reasoning effort: {{level}}', {
-                      level:
-                        control.effort === 'high'
-                          ? t('accounts.direct.high', 'High')
-                          : control.effort === 'medium'
-                            ? t('accounts.direct.medium', 'Medium')
-                            : t('accounts.direct.low', 'Low')
-                    })
-                  : t(
-                      'accounts.direct.noEffort',
-                      'Using provider defaults. Set reasoning effort in model settings.'
-                    )}
-              </p>
-            )}
           </TabsContent>
         )}
       </Tabs>

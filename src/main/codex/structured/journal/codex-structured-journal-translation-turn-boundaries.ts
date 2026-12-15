@@ -76,7 +76,7 @@ export class CodexJournalTurnBoundaries {
       resetActivity: (threadId: string) => void
       attributionFor: CodexRowAttribution
       commands: CodexJournalCommandTurn
-      contextUsage?: Pick<CodexContextUsageTracker, 'withTurnUsage' | 'turnSettledForScope'>
+      contextUsage?: CodexContextUsageTracker
       turnOpener?: CodexDispatchEchoes['turnOpener']
       now?: () => number
     }
@@ -121,12 +121,11 @@ export class CodexJournalTurnBoundaries {
           ...(opener ? { userItemId: opener.userItemId, requestedAt: opener.requestedAt } : {})
         })
     if (admission.accepted) {
-      this.deps.activeTurns.remember(
-        event.threadId,
-        turnId,
-        startedAt,
-        event.dispatchSequenceAtReceipt
-      )
+      const { threadId, dispatchSequenceAtReceipt } = event
+      this.deps.activeTurns.remember(threadId, turnId, startedAt, dispatchSequenceAtReceipt)
+      if (threadId === this.deps.primaryThreadId()) {
+        this.deps.contextUsage?.startOutput(threadId, turnId)
+      }
       if (opener) {
         this.deps.activeTurns.rememberRequestOrigin(event.threadId, turnId, opener)
       }
@@ -249,7 +248,7 @@ export class CodexJournalTurnBoundaries {
       if (turnLifecycle) {
         this.recentTurns.remember(
           event.threadId,
-          turnLifecycle,
+          { ...turnLifecycle, outputTokens: settledTurnLifecycle?.outputTokens },
           requestOrigin,
           latestDispatchSequence
         )

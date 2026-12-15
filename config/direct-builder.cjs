@@ -9,6 +9,9 @@ config.mac.identity = null
 config.win.executableName = config.productName
 delete config.win.signtoolOptions
 // The upstream hooks manage Orca's own daemon and file associations.
-delete config.nsis.include
+config.nsis.include = require.resolve('./nsis/direct-installer.nsh')
+config.nsis.oneClick = false
+config.nsis.allowToChangeInstallationDirectory = true
+config.nsis.runAfterFinish = false
 config.nsis.artifactName = 'Orca-Direct-Windows-x64-Setup.exe'
 module.exports = config

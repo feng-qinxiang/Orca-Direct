@@ -4005,6 +4005,7 @@
       "closed": "Not sent before Orca closed"
     },
     "direct": {
+      "modelDefault": "Model default",
       "system": "System default",
       "child": "Subagent",
       "images": "Image input",
@@ -4014,7 +4015,7 @@
       "follow": "Follow main model",
       "retry": "Could not verify the selection. Reopen to check the current model.",
       "lock": "Finish the turn, resolve requests and clear the queue to switch providers.",
-      "effort": "Fixed effort · {{level}}",
+      "effort": "Reasoning effort · {{level}}",
       "auto": "Effort set by provider",
       "childWarning": "Subagent tasks and chat context may be sent to {{target}}.",
       "warning": "Chat history, tool context and subagent tasks may be sent to {{target}}. Changing the main provider resets the subagent to follow it.",

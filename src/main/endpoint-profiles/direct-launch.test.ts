@@ -404,7 +404,7 @@ it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
         )
       )
     })
-    const lifetime = new DirectLifetime()
+    const lifetimes: DirectLifetime[] = []
     try {
       server.listen(0, '127.0.0.1')
       await once(server, 'listening')
@@ -428,36 +428,56 @@ it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
         }
       })
       const session = randomUUID()
-      await saveChatSelection('claude', session, true, null, {
-        id: p.id,
-        model: 'main',
-        subagent: { id: p.id, model: 'child' }
-      })
-      const launch = await directLifetime.run(lifetime, () =>
-        getSessionDirectLaunch('claude', session, true)
-      )
-      if (!launch || !('subagentModel' in launch) || !launch.subagentModel) {
-        throw new Error('Missing child route.')
-      }
-      for (const model of ['main', launch.subagentModel]) {
-        const response = await fetch(`${launch.baseUrl}/v1/messages`, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${launch.apiKey}` },
-          body: JSON.stringify({
-            model,
-            output_config: { effort: 'high' },
-            messages: [{ role: 'user', content: 'hello' }]
+      const native = { id: p.id, model: 'main', subagent: { id: p.id, model: 'child' } }
+      const converted = { ...native, model: 'child' }
+      const override = { ...converted, effort: 'medium' as const }
+      await saveChatSelection('claude', session, true, null, native)
+      await expect(
+        saveChatSelection('claude', session, true, native, { ...native, effort: 'high' })
+      ).rejects.toThrow('Unsupported chat effort')
+      async function sendPair(chatId: string) {
+        const lifetime = new DirectLifetime()
+        lifetimes.push(lifetime)
+        const launch = await directLifetime.run(lifetime, () =>
+          getSessionDirectLaunch('claude', chatId, true)
+        )
+        if (!launch || !('subagentModel' in launch) || !launch.subagentModel) {
+          throw new Error('Missing child route.')
+        }
+        for (const model of [launch.model, launch.subagentModel]) {
+          const response = await fetch(`${launch.baseUrl}/v1/messages`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${launch.apiKey}` },
+            body: JSON.stringify({
+              model,
+              output_config: { effort: 'high' },
+              messages: [{ role: 'user', content: 'hello' }]
+            })
           })
-        })
-        await response.text()
-        expect(response.status).toBe(200)
+          await response.text()
+          expect(response.status).toBe(200)
+        }
       }
+      await sendPair(session)
+      await saveChatSelection('claude', session, true, native, converted)
+      await saveChatSelection('claude', session, true, converted, override)
+      await expect(saveChatSelection('claude', session, true, converted, null)).rejects.toThrow(
+        'Review'
+      )
+      await sendPair(session)
+      const other = randomUUID()
+      await saveChatSelection('claude', other, true, null, converted)
+      await sendPair(other)
+      await saveChatSelection('claude', session, true, override, converted)
+      await sendPair(session)
       expect(received).toEqual([
         ['/v1/messages', 'main', null],
-        ['/v1/chat/completions', 'child', 'low']
+        ['/v1/chat/completions', 'child', 'low'],
+        ['/v1/chat/completions', 'child', 'medium'],
+        ...Array.from({ length: 5 }, () => ['/v1/chat/completions', 'child', 'low'])
       ])
     } finally {
-      lifetime.abort()
+      lifetimes.forEach((lifetime) => lifetime.abort())
       server.close()
       await rm(root, { recursive: true, force: true })
     }

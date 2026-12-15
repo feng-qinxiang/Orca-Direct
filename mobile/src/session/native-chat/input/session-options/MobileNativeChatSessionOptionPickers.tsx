@@ -132,16 +132,16 @@ export function MobileNativeChatSessionOptionPickers({
     (direct.selected ? direct.controls[0] : snapshot.find((d) => d.category === 'model')) ??
     direct.controls[0]
   const moreModels = useMoreModelsShown(model)
-  const permission = snapshot.find(
-    (descriptor) => descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
-  )
+  const permission = snapshot.find((d) => d.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const homeView = hasControls && presentation?.page === SESSION_OPTIONS_HOME
   const activeDescriptor = hasControls
     ? snapshot.find((descriptor) => descriptor.id === presentation?.page)
     : undefined
-  const directView = activeDescriptor !== undefined && direct.controls.includes(activeDescriptor)
+  const directView = direct.controls.some(
+    (d) => d === activeDescriptor && d.category !== 'thought_level'
+  )
   const confirmation = directView ? direct.confirmation : undefined
-  const permissionView = activeDescriptor !== undefined && activeDescriptor === permission
+  const permissionView = !!activeDescriptor && activeDescriptor === permission
   // Decided on arriving at a page and kept through the close, so a listing landing mid-visit never swaps the sheet's layout.
   const page = presentation?.page ?? null
   const [searchLayout, setSearchLayout] = useState<{ page: string | null; search: boolean }>({
@@ -153,9 +153,7 @@ export function MobileNativeChatSessionOptionPickers({
       page,
       search:
         directView ||
-        (activeDescriptor !== undefined &&
-          activeDescriptor === model &&
-          modelListNeedsSearch(model))
+        (!!activeDescriptor && activeDescriptor === model && modelListNeedsSearch(model))
     })
   }
   const searchSheet = !confirmation && (directView || searchLayout.search)

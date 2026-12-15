@@ -14,6 +14,7 @@ import { useNativeChatTranscriptProjection } from './conversation/projection/use
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
+import { NativeChatTurnMetrics } from './conversation/turns/NativeChatTurnMetrics'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
 import { useNativeChatTranscriptThinking } from './conversation/turns/use-native-chat-transcript-thinking'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
@@ -383,6 +384,18 @@ export function NativeChatMessageList({
                     <NativeChatAwaitingInputRow subject={null} pending />
                   ) : subagentId === null ? (
                     <NativeChatSwitchingAccountsLine agent={session.agent} />
+                  ) : null}
+                  {subagentId === null &&
+                  !session.returnToLive &&
+                  latestTurn &&
+                  (session.agent === 'claude' || session.agent === 'codex') &&
+                  (latestTurn.turn.state === 'running' ? turnWorking : !working) ? (
+                    <NativeChatTurnMetrics
+                      key={`${transcriptKey}:${latestTurn.itemId}`}
+                      turn={latestTurn.turn}
+                      startedAt={workingStartedAt ?? null}
+                      visible={isVisible}
+                    />
                   ) : null}
                   <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
                 </NativeChatBotFindUnfoldedContext>

@@ -17,6 +17,53 @@ import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from './codex-structured-journal-limi
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 import { CodexTurnFailures } from './codex-turn-failures'
 
+it('counts only contiguous primary output within a turn, including across resume and replay', () => {
+  const outputs: (number | undefined)[] = []
+  const translator = createCodexJournalTranslator({
+    primaryThreadId: () => 'root',
+    sink: {
+      appendItem: (_, body) => {
+        if (body.kind === 'turn' && body.state === 'completed') {
+          outputs.push(body.outputTokens)
+        }
+      },
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  const send = (method: string, params: unknown, threadId = 'root') =>
+    translator.handle({ type: 'notification', sessionId: 's', threadId, method, params })
+  const step = (turnId: string, total: number, last: number, threadId = 'root') =>
+    send(
+      'thread/tokenUsage/updated',
+      {
+        turnId,
+        tokenUsage: {
+          total: { outputTokens: total },
+          last: { outputTokens: last, totalTokens: 12345, reasoningOutputTokens: 1 }
+        }
+      },
+      threadId
+    )
+  const start = (id: string) => send('turn/started', { turn: { id } })
+  const end = (id: string) => send('turn/completed', { turn: { id, status: 'completed' } })
+  start('resumed')
+  step('resumed', 1100, 100)
+  end('resumed')
+  start('next')
+  step('next', 1140, 40)
+  step('next', 1140, 40)
+  step('next', 8800, 7660, 'worker')
+  step('resumed', 1100, 100)
+  step('next', 1170, 30)
+  end('next')
+  start('reset')
+  step('reset', 25, 25)
+  end('reset')
+  translator.dispose()
+  expect(outputs).toEqual([undefined, 70, undefined])
+})
+
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {
   const rows = new Map<string, unknown>()
   const translator = createCodexJournalTranslator({

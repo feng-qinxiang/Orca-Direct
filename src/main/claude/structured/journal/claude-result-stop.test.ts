@@ -58,6 +58,22 @@ const turnOf = () =>
     .map((item) => readAgentJournalTurn(item.body))
     .find(Boolean)
 
+it('persists only the main loop result output for a completed Claude turn', () => {
+  const { send } = claudeTurn()
+  const result = {
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    num_turns: 2,
+    modelUsage: { model: { outputTokens: 9900 } },
+    result: 'done'
+  }
+  send({ ...result, parent_tool_use_id: 'worker', usage: { output_tokens: 450 } }, NOW - 3000)
+  expect(turnOf()?.state).toBe('running')
+  send({ ...result, usage: { input_tokens: 1500, output_tokens: 86 } }, NOW)
+  expect(turnOf()).toMatchObject({ state: 'completed', outputTokens: 86 })
+})
+
 // An error Claude reports for the turn; not an abort, so the Stop rule decides how it reads.
 const errorResult = {
   type: 'result',
