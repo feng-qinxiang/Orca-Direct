@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
@@ -251,7 +251,16 @@ it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
       if (!read.ok) {
         throw new Error('Phone read failed')
       }
+      const catalogVersion = createHash('sha256')
+        .update(
+          JSON.stringify([
+            { id: p.id, name: 'Local', models: [{ model: 'writer' }, { model: 'other' }] }
+          ])
+        )
+        .digest('hex')
+      const recheck = { ...request, params: { ...request.params, knownCatalog: catalogVersion } }
       expect(JSON.parse(JSON.stringify(read.result))).toEqual({
+        catalogVersion,
         selected: null,
         fence,
         hideEffort: false,
@@ -280,6 +289,23 @@ it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
         result: { selected: choice }
       })
       expect((await directChat(sessionId, 'claude'))?.selected).toEqual(choice)
+      expect(await dispatcher.dispatch(recheck, phone)).toMatchObject({
+        ok: true,
+        result: { selected: choice, profiles: [], catalogVersion }
+      })
+      await saveDirectProfile({
+        ...p,
+        modelSettings: { other: { alias: 'Reviewer', favorite: true } }
+      })
+      expect(await dispatcher.dispatch(recheck, phone)).toMatchObject({
+        ok: true,
+        result: {
+          catalogVersion: expect.not.stringMatching(catalogVersion),
+          profiles: [
+            { models: [{ model: 'writer' }, { model: 'other', alias: 'Reviewer', favorite: true }] }
+          ]
+        }
+      })
       expect(rig.host.agentRunning(sessionId)).toBe(false)
       expect(rig.store.getRecord(sessionId)?.providerHandleChain[0]?.handle.nativeId).toBe(handle)
       const {

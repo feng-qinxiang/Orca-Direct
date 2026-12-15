@@ -77,6 +77,7 @@ export type DirectChatChange = {
   choice: DirectChatSelection | null
 }
 export type DirectPhoneChat = {
+  catalogVersion?: string
   selected: DirectChatSelection | null
   fence: number
   profiles: {

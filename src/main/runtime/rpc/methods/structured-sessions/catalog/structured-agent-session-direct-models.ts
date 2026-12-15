@@ -5,7 +5,7 @@ import {
 } from '../../../../../../shared/agent-accounts/direct-profiles'
 import { hasAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
 import { DirectModelsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { broadcastToFullWindowsOrFallback } from '../../../../../host/full-window-broadcast-port'
+import { createHash } from 'node:crypto'
 import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
@@ -15,7 +15,10 @@ export const directModelsMethod = defineMethod({
   permission: 'workspace',
   share: 'not-shared',
   params: DirectModelsParams,
-  handler: async ({ sessionId, agent, catalog, change }, ctx): Promise<DirectPhoneChat | null> => {
+  handler: async (
+    { sessionId, agent, catalog, knownCatalog, change },
+    ctx
+  ): Promise<DirectPhoneChat | null> => {
     if (
       ctx.clientKind !== 'mobile' ||
       ctx.callerScope?.kind !== 'mobile' ||
@@ -43,40 +46,43 @@ export const directModelsMethod = defineMethod({
     ) {
       return null
     }
-    if (change) {
-      broadcastToFullWindowsOrFallback(null, 'directProfiles:chatChanged', sessionId)
-    }
     const { selected } = chat
     const main =
       selected &&
       chat.profiles.find((p) => p.id === selected.id && p.models.includes(selected.model))
     const { effort, hideEffort } = directEffort(main, agent, selected?.model)
-    // A closed picker needs only the current labels, even on hosts with thousands of models.
+    const profiles = chat.profiles.flatMap((p) => {
+      const ids = catalog
+        ? p.models
+        : p.models.filter(
+            (model) =>
+              (selected?.id === p.id && selected.model === model) ||
+              (selected?.subagent?.id === p.id && selected.subagent.model === model)
+          )
+      if (!ids.length) {
+        return []
+      }
+      return [
+        {
+          id: p.id,
+          name: p.name,
+          models: ids.map((model) => {
+            const settings = directModelSettings(p, model)
+            return { model, alias: settings?.alias, favorite: settings?.favorite }
+          })
+        }
+      ]
+    })
+    const catalogVersion = catalog
+      ? createHash('sha256').update(JSON.stringify(profiles)).digest('hex')
+      : undefined
     return {
       selected,
       fence: record.lease.runtimeFence,
       hideEffort,
       fixedEffort: hideEffort ? effort : undefined,
-      profiles: chat.profiles.flatMap((p) => {
-        const ids = catalog
-          ? p.models
-          : p.models.filter((model) =>
-              [selected, selected?.subagent].some((s) => s?.id === p.id && s.model === model)
-            )
-        if (!ids.length) {
-          return []
-        }
-        return [
-          {
-            id: p.id,
-            name: p.name,
-            models: ids.map((model) => {
-              const settings = directModelSettings(p, model)
-              return { model, alias: settings?.alias, favorite: settings?.favorite }
-            })
-          }
-        ]
-      })
+      catalogVersion,
+      profiles: catalogVersion && catalogVersion === knownCatalog ? [] : profiles
     }
   }
 })

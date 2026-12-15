@@ -47,6 +47,10 @@ export const DirectModelsParams = lazyZodSchema(() =>
   OptionsParams.extend({
     agent: z.enum(directAgentIds),
     catalog: z.boolean().optional(),
+    knownCatalog: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
     change: directChangeSchema.extend({ fence: z.number().int().nonnegative() }).optional()
   }).strict()
 )

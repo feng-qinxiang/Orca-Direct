@@ -52,6 +52,7 @@ export function useMobileDirectModels(
   }>()
   const revision = useRef(0)
   const writing = useRef(false)
+  const cache = useRef<{ version: string; profiles: DirectPhoneChat['profiles'] } | null>(null)
   const load = useCallback(
     async (catalog: boolean) => {
       if (!target || writing.current) {
@@ -60,15 +61,27 @@ export function useMobileDirectModels(
       const { client, agent, sessionId } = target
       setData((previous) => (previous?.catalog ? { ...previous, catalog: false } : previous))
       const request = ++revision.current
+      const cached = catalog ? cache.current : null
       try {
         const result = await callAgentSession<DirectPhoneChat | null>(
           client,
           'agentSession.directModels',
-          { agent, sessionId, catalog },
+          { agent, sessionId, catalog, ...(cached && { knownCatalog: cached.version }) },
           undefined,
           { failWhenDisconnected: true }
         )
-        if (request === revision.current) {
+        if (request !== revision.current) {
+          return
+        }
+        if (catalog && result?.catalogVersion) {
+          const version = result.catalogVersion
+          const profiles = cached?.version === version ? cached.profiles : result.profiles
+          cache.current = { version, profiles }
+          setData({ target, chat: { ...result, profiles }, catalog })
+        } else {
+          if (catalog || !result) {
+            cache.current = null
+          }
           setData({ target, chat: result, catalog })
         }
       } catch {
@@ -79,23 +92,28 @@ export function useMobileDirectModels(
     },
     [target]
   )
+  const drawerOpen = useRef<boolean | undefined>(undefined)
   useEffect(() => {
     writing.current = false
+    drawerOpen.current = undefined
+    cache.current = null
     setSaving(false)
     setFailed(false)
     setPending(undefined)
-    void load(false)
+    setData(undefined)
     return () => {
       revision.current++
     }
-  }, [target, load])
+  }, [target])
   useEffect(() => {
     if (!target) {
       return
     }
-    if (open) {
+    const initial = drawerOpen.current === undefined
+    drawerOpen.current = open
+    if (open || initial) {
       setFailed(false)
-      void load(true)
+      void load(open)
     } else {
       setPending(undefined)
     }
@@ -193,20 +211,21 @@ export function useMobileDirectModels(
         throw new Error('Selection unavailable')
       }
       setData({ target, chat: { ...result, profiles: chat.profiles }, catalog: true })
-      home()
     } catch {
       if (request !== revision.current) {
         return
       }
       setFailed(true)
       writing.current = false
-      void load(true)
-      home()
+      void load(!!drawerOpen.current)
     } finally {
       if (request === revision.current || !writing.current) {
         writing.current = false
         setSaving(false)
       }
+    }
+    if (drawerOpen.current) {
+      home()
     }
   }
   function select(descriptor: SessionOptionDescriptor, value: SessionOptionValue) {

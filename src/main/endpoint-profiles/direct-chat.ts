@@ -10,6 +10,7 @@ import { isNativeLocalLocation } from '../../shared/execution-host/execution-hos
 import { isUnsettledQueuedMessage } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { broadcastToFullWindowsOrFallback } from '../host/full-window-broadcast-port'
 import { agent, readDirectStore } from './direct-store'
 import {
   assertChatReleased,
@@ -125,6 +126,7 @@ export async function directChat(
       expected,
       choice
     )
+    broadcastToFullWindowsOrFallback(null, 'directProfiles:chatChanged', id)
     return {
       profiles: compatible(next),
       selected: choice
