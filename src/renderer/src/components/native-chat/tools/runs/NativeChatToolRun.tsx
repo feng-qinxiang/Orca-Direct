@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
-import { Check } from 'lucide-react'
+import { Check, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -125,6 +125,7 @@ export function NativeChatToolRun({
     iconName: settledHeaderIcon,
     succeeded: runSucceeded,
     failedCallCount,
+    failedTool,
     interruptedCallCount
   } = useMemo(
     () => nativeChatToolRunHeader(blocks, { activeTurnIsWorking, trailing }),
@@ -194,7 +195,7 @@ export function NativeChatToolRun({
               className={cn(
                 'min-w-0 line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors',
                 live
-                  ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
+                  ? 'max-w-[72%] animate-pulse text-chat-foreground motion-reduce:animate-none'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
               )}
             >
@@ -210,6 +211,20 @@ export function NativeChatToolRun({
                 <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
               </span>
             ) : null}
+            {failedTool && !live ? (
+              <span className="max-w-[30%] shrink-0 truncate text-xs leading-relaxed text-chat-foreground-faint">
+                {failedTool}
+              </span>
+            ) : null}
+            <span className="flex h-[1lh] shrink-0 items-center">
+              <ChevronRight
+                aria-hidden
+                className={cn(
+                  'size-3.5 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
+                  open && 'rotate-90'
+                )}
+              />
+            </span>
             {latestCallLabel ? (
               <span className="flex h-[1lh] min-w-0 items-center">
                 <span className="min-w-0 truncate font-sans text-xs text-chat-foreground-faint">

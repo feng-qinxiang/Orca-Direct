@@ -126,7 +126,7 @@ export function useMobileNativeChatTurnDisclosure({
     }
   }, [enabled, quiet, rows, stopping, turnJournal])
   const [expandedTurnIds, toggleExpandedTurn] = useMobileNativeChatScopedOpenKeys(scopeKey)
-  const [expandedReasoning, toggleReasoning] = useMobileNativeChatScopedOpenKeys(scopeKey)
+  const [expandedReasoning, toggleReasoning] = useMobileNativeChatScopedOpenKeys(scopeKey, 1)
   const [openUserMessages, toggleUserMessage] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const bars = useMemo(() => nativeChatTurnBarRows(rows, turnKeys), [rows, turnKeys])
 

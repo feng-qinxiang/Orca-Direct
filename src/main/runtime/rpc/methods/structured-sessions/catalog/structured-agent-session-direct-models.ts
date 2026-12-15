@@ -1,4 +1,5 @@
 import {
+  directCapabilities,
   directEffort,
   directModelSettings,
   type DirectPhoneChat
@@ -68,7 +69,12 @@ export const directModelsMethod = defineMethod({
           name: p.name,
           models: ids.map((model) => {
             const settings = directModelSettings(p, model)
-            return { model, alias: settings?.alias, favorite: settings?.favorite }
+            return {
+              model,
+              alias: settings?.alias,
+              favorite: settings?.favorite,
+              ...directCapabilities(settings)
+            }
           })
         }
       ]

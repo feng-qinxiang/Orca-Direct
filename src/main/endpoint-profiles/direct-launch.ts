@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   directModelAllowed,
   directUsesChat,
+  type DirectModelInfo,
   type DirectAgent,
   type DirectProfile,
   type DirectState
@@ -12,11 +13,12 @@ import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
 import {
   agent,
-  model,
   bindingSchema,
   draftSchema,
   publicState,
   readDirectStore,
+  task,
+  taskModel,
   updateDirectProfiles
 } from './direct-store'
 
@@ -24,7 +26,7 @@ export async function listDirectProfiles(): Promise<DirectState> {
   return publicState(await readDirectStore())
 }
 
-function parseDraft(data: unknown) {
+export function parseDraft(data: unknown) {
   const parsed = draftSchema.safeParse(data)
   if (!parsed.success) {
     throw new Error('Check the provider name, HTTPS base URL, key, tools and model IDs.')
@@ -68,6 +70,11 @@ export async function saveDirectProfile(data: unknown): Promise<DirectState> {
     }
     // A changed address leaves chats pinned to an unavailable route until the user picks again.
     if (previous && previous.baseUrl === next.baseUrl && previous.id !== next.id) {
+      for (const selected of Object.values(current.tasks ?? {})) {
+        if (selected?.id === previous.id) {
+          selected.id = next.id
+        }
+      }
       for (const selected of Object.values(current.chats)) {
         if (selected?.subagent?.id === previous.id) {
           selected.subagent.id = next.id
@@ -101,6 +108,26 @@ export function selectDirectModel(tool: unknown, value: unknown): Promise<Direct
   })
 }
 
+export function selectDirectTask(operation: unknown, value: unknown): Promise<DirectState> {
+  const name = task.parse(operation)
+  const selected = taskModel.nullable().parse(value)
+  return updateDirectProfiles((current) => {
+    if (!selected) {
+      delete current.tasks?.[name]
+      return
+    }
+    const profile = current.profiles.find((p) => p.id === selected.id)
+    if (
+      !profile?.models.includes(selected.model) ||
+      !directModelAllowed(profile, selected.agent, selected.model)
+    ) {
+      throw new Error('Provider or model no longer available.')
+    }
+    current.tasks ??= {}
+    current.tasks[name] = selected
+  })
+}
+
 export function removeDirectProfile(value: unknown): Promise<DirectState> {
   const id = z.uuid().parse(value)
   return updateDirectProfiles((current) => {
@@ -127,7 +154,10 @@ function translates(p: Pick<DirectProfile, 'chatCompletions'>, tool: DirectAgent
   return p.chatCompletions && (tool === 'claude' || tool === 'codex')
 }
 
-export async function discoverDirectModels(data: unknown, tool: unknown): Promise<string[]> {
+export async function discoverDirectModels(
+  data: unknown,
+  tool: unknown
+): Promise<DirectModelInfo[]> {
   const draft = parseDraft(data)
   const selected = agent.parse(tool)
   const name = translates(draft, selected) ? 'opencode' : selected
@@ -137,17 +167,7 @@ export async function discoverDirectModels(data: unknown, tool: unknown): Promis
   const key = await directKey(draft)
   const baseUrl = directBaseUrl(draft.baseUrl, name)
   const path = name === 'claude' ? '/v1/models' : name === 'gemini' ? '/v1beta/models' : '/models'
-  const headers = new Headers({ Accept: 'application/json' })
-  if (name === 'claude') {
-    headers.set('anthropic-version', '2023-06-01')
-  }
-  if (name === 'gemini') {
-    headers.set('x-goog-api-key', key)
-  } else if (name === 'claude' && draft.auth === 'api-key') {
-    headers.set('x-api-key', key)
-  } else {
-    headers.set('Authorization', `Bearer ${key}`)
-  }
+  const headers = directHeaders(name, draft.auth, key)
   try {
     const response = await fetch(baseUrl + path, {
       headers,
@@ -162,26 +182,29 @@ export async function discoverDirectModels(data: unknown, tool: unknown): Promis
       response,
       1048576
     )
-    const rows = z
-      .array(z.object({ id: z.string().optional(), name: z.string().optional() }))
-      .parse(result.data ?? result.models)
-    const found = new Set<string>()
-    for (const row of rows) {
-      const id = model.safeParse(row.id ?? row.name?.replace(/^models\//, ''))
-      if (id.success && !id.data.includes(key)) {
-        found.add(id.data)
-      }
-    }
-    if (!found.size || found.size > 2048) {
-      throw new Error('Invalid model list response')
-    }
-    return [...found].sort()
+    const { directCatalog } = await import('./direct-catalog')
+    return directCatalog(result.data ?? result.models, key)
   } catch {
     throw new Error('Could not load models. Check the URL and API key or enter model IDs manually.')
   }
 }
 
-async function directKey(
+export function directHeaders(name: DirectAgent, auth: DirectProfile['auth'], key: string) {
+  const headers = new Headers({ Accept: 'application/json' })
+  if (name === 'claude') {
+    headers.set('anthropic-version', '2023-06-01')
+  }
+  if (name === 'gemini') {
+    headers.set('x-goog-api-key', key)
+  } else if (name === 'claude' && auth === 'api-key') {
+    headers.set('x-api-key', key)
+  } else {
+    headers.set('Authorization', `Bearer ${key}`)
+  }
+  return headers
+}
+
+export async function directKey(
   p: Pick<DirectProfile, 'baseUrl'> & { id?: string; apiKey?: string }
 ): Promise<string> {
   if (p.apiKey) {

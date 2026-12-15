@@ -134,20 +134,28 @@ export function structuredApprovalResponseTarget(
   currentPrompt: StructuredApprovalItem | null
 ): StructuredPromptResponseTarget | null {
   const token = decodePromptToken(response)
-  if (token?.kind === 'approval') {
+  if (!currentPrompt || currentPrompt.body.resolution.state !== 'pending') {
+    return null
+  }
+  if (response.startsWith(STRUCTURED_PROMPT_TOKEN_PREFIX)) {
+    if (
+      !token ||
+      token.itemId !== currentPrompt.itemId ||
+      token.revision !== currentPrompt.revision ||
+      !currentPrompt.body.options.some((option) => option.id === token.optionId)
+    ) {
+      return null
+    }
     return {
       itemId: token.itemId,
       expectedRevision: token.revision,
       optionId: token.optionId
     }
   }
-  if (token) {
-    return null
-  }
-  const option = currentPrompt?.body.options.find(
+  const option = currentPrompt.body.options.find(
     (candidate) => candidate.id === response || candidate.label === response
   )
-  return currentPrompt && option
+  return option
     ? {
         itemId: currentPrompt.itemId,
         expectedRevision: currentPrompt.revision,

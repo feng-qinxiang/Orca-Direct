@@ -20,7 +20,7 @@ export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
   filled: number
   critical: boolean
   /** Null when the provider states only a percentage. */
-  tokens: { used: string; window: string } | null
+  tokens: { used: string; window: string; remaining: string } | null
 } {
   return {
     filled: Math.min(Math.max(usage.percentage, 0), 100),
@@ -30,7 +30,8 @@ export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
         ? null
         : {
             used: formatContextTokenCount(usage.usedTokens),
-            window: formatContextTokenCount(usage.windowTokens)
+            window: formatContextTokenCount(usage.windowTokens),
+            remaining: formatContextTokenCount(usage.windowTokens - usage.usedTokens)
           }
   }
 }

@@ -44,6 +44,7 @@ export type NativeChatMessageRailState = {
   onFocusItem: (id: string | null) => void
   /** Reply to the previewed turn, including streaming text; empty without a reply. */
   previewReply: string
+  searchRows?: NativeChatRailTurnRows
   onPreview: (id: string | null) => void
 }
 
@@ -192,6 +193,7 @@ export function useNativeChatMessageRail({
   // The hovered turn is found on the saved rows, then its reply read from the newest rows within it.
   const savedRows = projectionBesideStreamedText(turnRows.messages)
   const { turnKeys } = turnRows
+  const searchRows = useMemo(() => ({ messages: savedRows, turnKeys }), [savedRows, turnKeys])
   const previewTurn = useMemo(
     () =>
       previewId === null
@@ -214,10 +216,21 @@ export function useNativeChatMessageRail({
       visible: wideEnough && items.length > 0,
       previewId,
       previewReply,
+      searchRows,
       onPreview: setPreviewId,
       focusId,
       onFocusItem: setFocusId
     }),
-    [items, activeId, onActivate, wideEnough, maxTicks, previewId, previewReply, focusId]
+    [
+      items,
+      activeId,
+      onActivate,
+      wideEnough,
+      maxTicks,
+      previewId,
+      previewReply,
+      searchRows,
+      focusId
+    ]
   )
 }

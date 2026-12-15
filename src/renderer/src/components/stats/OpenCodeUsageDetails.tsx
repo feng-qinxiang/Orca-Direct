@@ -35,27 +35,24 @@ export function OpenCodeUsageDetails({
           topLabel={t('auto.components.stats.OpenCodeUsagePane.a15206a63a', 'Top model:')}
           topValue={summary?.topModel}
           rows={modelBreakdown.map((row) => ({
-            key: row.key,
-            label: row.label,
+            ...row,
             tokens: row.totalTokens,
-            sessions: row.sessions,
-            eventsOrTurns: row.events,
-            estimatedCostUsd: row.estimatedCostUsd
+            eventsOrTurns: row.events
           }))}
           eventsOrTurns="events"
+          recordedCost
         />
         <UsageBreakdownSection
           title={t('auto.components.stats.OpenCodeUsagePane.0f0a1684bb', 'By project')}
           topLabel={t('auto.components.stats.OpenCodeUsagePane.048ffe4d65', 'Top project:')}
           topValue={summary?.topProject}
           rows={projectBreakdown.map((row) => ({
-            key: row.key,
-            label: row.label,
+            ...row,
             tokens: row.totalTokens,
-            sessions: row.sessions,
             eventsOrTurns: row.events
           }))}
           eventsOrTurns="events"
+          recordedCost
         />
       </div>
 

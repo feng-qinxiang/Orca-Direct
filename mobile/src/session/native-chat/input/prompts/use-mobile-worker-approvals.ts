@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as z from 'zod'
 import {
   bindDeferredRpcOperation,
@@ -43,6 +43,7 @@ const LAPSE_GRACE_MS = 15_000
 // The answer is the host's (`orchestration.approvalAnswer` is an orchestration write).
 const ANSWER_OPTIONS = {
   timeoutMs: 15_000,
+  failWhenDisconnected: true,
   envelope: { orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION }
 }
 const NONE: readonly MobileWorkerApproval[] = []
@@ -83,7 +84,9 @@ export function useMobileWorkerApprovals({
       ORCHESTRATION_PAIRED_WORKER_APPROVALS_RUNTIME_CAPABILITY
     ) === true
   const party = sessionId && isOrcaSessionId(sessionId) ? formatOrcaSessionAddress(sessionId) : null
+  const generation = client?.getGeneration?.()
   const [received, setReceived] = useState<readonly MobileWorkerApproval[]>(NONE)
+  const live = useRef<readonly MobileWorkerApproval[]>(NONE)
   // Kept through a reconnect, so the transcript's lines don't blink; only this party's show.
   const [receipts, setReceipts] = useState<{
     party: string | null
@@ -94,20 +97,28 @@ export function useMobileWorkerApprovals({
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    setReceived(NONE)
+    function publish(entries: readonly MobileWorkerApproval[]) {
+      live.current = entries
+      setReceived(entries)
+    }
+    publish(NONE)
     if (!supported || !client || connState !== 'connected' || !party) {
       return
     }
+    let disposed = false
     let pending: MobileWorkerApproval[] | null = null
     let retry: ReturnType<typeof setTimeout> | undefined
     const scheduleRetry = (): void => {
       pending = null
-      setReceived(NONE)
+      publish(NONE)
       if (retry === undefined) {
         retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS)
       }
     }
     const stop = client.subscribe('orchestration.workerApprovalsSubscribe', { party }, (raw) => {
+      if (disposed || client.getGeneration?.() !== generation) {
+        return
+      }
       const streamError = StreamErrorFrame.safeParse(raw)
       if (streamError.success) {
         const code = streamError.data.error?.code
@@ -115,7 +126,7 @@ export function useMobileWorkerApprovals({
           scheduleRetry()
         } else {
           pending = null
-          setReceived(NONE)
+          publish(NONE)
         }
         return
       }
@@ -138,7 +149,7 @@ export function useMobileWorkerApprovals({
           ({ approval }) => approval.state !== 'open' && approval.outcome?.by !== 'terminal-only'
         )
         pending = null
-        setReceived(next.length ? next : NONE)
+        publish(next.length ? next : NONE)
         setReceipts((current) =>
           current.party === party && sameReceipts(current.list, closed)
             ? current
@@ -150,10 +161,12 @@ export function useMobileWorkerApprovals({
       }
     })
     return () => {
+      disposed = true
+      live.current = NONE
       clearTimeout(retry)
       stop()
     }
-  }, [attempt, client, connState, party, supported])
+  }, [attempt, client, connState, generation, party, supported])
 
   // Drop a prompt once its countdown has run out, as the desktop does.
   const nextLapse = Math.min(
@@ -177,7 +190,14 @@ export function useMobileWorkerApprovals({
 
   const answer = useCallback(
     async (entry: MobileWorkerApproval, decision: WorkerApprovalDecision): Promise<boolean> => {
-      if (!client) {
+      if (
+        !client ||
+        client.getState() !== 'connected' ||
+        generation !== client.getGeneration?.() ||
+        !live.current.includes(entry) ||
+        lapsed(entry, Date.now()) ||
+        !entry.approval.allowedActions.includes(decision)
+      ) {
         return false
       }
       try {
@@ -200,7 +220,7 @@ export function useMobileWorkerApprovals({
         return false
       }
     },
-    [client, onAnswered, onAnswerError]
+    [client, generation, onAnswered, onAnswerError]
   )
 
   const open = useMemo(

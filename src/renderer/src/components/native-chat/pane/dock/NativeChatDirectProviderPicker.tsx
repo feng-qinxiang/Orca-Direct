@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { DirectChatModel } from './direct-chat-model'
+import { DirectChatModel, DirectPolishModel } from './direct-chat-model'
 import {
   directModelLabel,
   directEffort,
@@ -195,7 +195,7 @@ export function NativeChatDirectProviderPicker({
               )}
         </div>
       ) : null}
-      {children}
+      <DirectPolishModel.Provider value={chat?.polish}>{children}</DirectPolishModel.Provider>
     </DirectChatModel.Provider>
   )
 }

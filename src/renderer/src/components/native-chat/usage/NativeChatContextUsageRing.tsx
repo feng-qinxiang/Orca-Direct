@@ -200,6 +200,15 @@ export function NativeChatContextUsageRing({
               </span>
             </div>
             <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
+            {tokens ? (
+              <p className="mt-2 text-xs tabular-nums text-muted-foreground">
+                {t(
+                  'components.native-chat.contextUsage.remaining',
+                  '{{remaining}} tokens left in window',
+                  { remaining: tokens.remaining }
+                )}
+              </p>
+            ) : null}
             {counted.length > 0 ? <ContextUsageRowList rows={counted} className="mt-3" /> : null}
             {deferred.length > 0 ? (
               <div className="mt-3 border-t border-border pt-3">

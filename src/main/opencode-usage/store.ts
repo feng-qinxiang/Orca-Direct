@@ -1,3 +1,4 @@
+import { addUsageCost } from '../usage/rollups/usage-cost'
 import { codexOpenCodeTokenDays } from '../usage/reporting/token-usage/agent-token-usage'
 import { join } from 'node:path'
 import type {
@@ -25,7 +26,6 @@ import {
   filterSessionsByScopeAndRange
 } from './scope-range-filter'
 import {
-  addCost,
   buildOpenCodeUsageBreakdownRows,
   buildOpenCodeUsageDailyPoints,
   buildOpenCodeUsageRecentSessions,
@@ -104,13 +104,12 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     }
     const day = formatLocalDay(new Date())
     let tokens = 0
-    let estimatedCostUsd: number | null = null
+    const price = { estimatedCostUsd: null, hasUnpricedModels: false }
     for (const row of dailyRowsFrom(this.state.dailyAggregates, day)) {
       tokens += row.totalTokens
-      estimatedCostUsd = addCost(estimatedCostUsd, row.estimatedCostUsd)
+      addUsageCost(price, row.estimatedCostUsd, row.hasUnpricedModels)
     }
-    // OpenCode records each message's cost itself, so no row is unpriced by Orca.
-    return { day, tokens, estimatedCostUsd, hasUnpricedModels: false }
+    return { day, tokens, ...price }
   }
 
   async getDaily(

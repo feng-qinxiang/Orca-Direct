@@ -1,3 +1,4 @@
+import { addUsageCost } from '../usage/rollups/usage-cost'
 import { highestUsageKey } from '../usage/rollups/highest-usage-key'
 import type {
   OpenCodeUsageBreakdownKind,
@@ -9,13 +10,6 @@ import type {
   OpenCodeUsageSummary
 } from '../../shared/agent-usage/analytics/opencode-usage-types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from './types'
-
-export function addCost(left: number | null, right: number | null): number | null {
-  if (left === null && right === null) {
-    return null
-  }
-  return (left ?? 0) + (right ?? 0)
-}
 
 export function buildOpenCodeUsageSummary(
   scope: OpenCodeUsageScope,
@@ -29,7 +23,7 @@ export function buildOpenCodeUsageSummary(
   let reasoningOutputTokens = 0
   let totalTokens = 0
   let events = 0
-  let estimatedCostUsd: number | null = null
+  const price = { estimatedCostUsd: null, hasUnpricedModels: false }
   const byModel = new Map<string, number>()
   const byProject = new Map<string, number>()
 
@@ -40,7 +34,7 @@ export function buildOpenCodeUsageSummary(
     reasoningOutputTokens += row.reasoningOutputTokens
     totalTokens += row.totalTokens
     events += row.eventCount
-    estimatedCostUsd = addCost(estimatedCostUsd, row.estimatedCostUsd)
+    addUsageCost(price, row.estimatedCostUsd, row.hasUnpricedModels)
     byModel.set(
       row.model ?? 'Unknown model',
       (byModel.get(row.model ?? 'Unknown model') ?? 0) + row.totalTokens
@@ -61,7 +55,7 @@ export function buildOpenCodeUsageSummary(
     outputTokens,
     reasoningOutputTokens,
     totalTokens,
-    estimatedCostUsd,
+    ...price,
     topModel,
     topProject,
     hasAnyOpenCodeData: filteredSessions.length > 0 || filteredDaily.length > 0
@@ -119,7 +113,7 @@ export function buildOpenCodeUsageBreakdownRows(
     existing.outputTokens += daily.outputTokens
     existing.reasoningOutputTokens += daily.reasoningOutputTokens
     existing.totalTokens += daily.totalTokens
-    existing.estimatedCostUsd = addCost(existing.estimatedCostUsd, daily.estimatedCostUsd)
+    addUsageCost(existing, daily.estimatedCostUsd, daily.hasUnpricedModels)
     rows.set(key, existing)
   }
 

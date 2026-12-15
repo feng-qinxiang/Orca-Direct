@@ -1,5 +1,9 @@
 import { useContext } from 'react'
-import { ArrowUp } from 'lucide-react'
+import { BookOpen, ArrowUp } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { NativeChatPlainCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
+import { nativeChatUserMessageFolds } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
@@ -30,6 +34,8 @@ export function NativeChatAgentControls({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const readLabel = t('components.native-chat.readMessage', 'Reading view')
+  const text = withoutNativeChatVisualDirectiveLines(markdown)
   const replyBot = useContext(NativeChatReplyBotContext)
   const scrollToTopLabel = t(
     'components.native-chat.scrollMessageToTop',
@@ -45,21 +51,56 @@ export function NativeChatAgentControls({
       {/* A visual line means nothing pasted outside Orca, so the copy leaves it out. An image-only
           response has nothing to copy, so it has no Copy. */}
       {markdown.length > 0 ? (
-        <NativeChatCopyButton
-          text={withoutNativeChatVisualDirectiveLines(markdown)}
-          className={ROW_ACTION_TONE}
-        />
+        <NativeChatCopyButton text={text} className={ROW_ACTION_TONE} />
       ) : null}
       {messageId && markdown.length > 0 ? (
         <NativeChatReplyAction
           source={{
             messageId,
             author: 'agent',
-            text: withoutNativeChatVisualDirectiveLines(markdown),
+            text,
             ...replyBot
           }}
           className={ROW_ACTION_TONE}
         />
+      ) : null}
+      {nativeChatUserMessageFolds(text) ? (
+        <Dialog>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DialogTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={readLabel}
+                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-hint hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <BookOpen className="size-3.5" />
+                </button>
+              </DialogTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="top">{readLabel}</TooltipContent>
+          </Tooltip>
+          <DialogContent
+            aria-describedby={undefined}
+            className="flex max-h-[85dvh] flex-col sm:max-w-3xl"
+          >
+            <DialogTitle size="compact">{readLabel}</DialogTitle>
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label={readLabel}
+              className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain pr-2 select-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <NativeChatMarkdown
+                variant="document"
+                content={text}
+                className="text-sm"
+                renderImages={false}
+                renderCodeBlock={NativeChatPlainCodeBlock}
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
       {action}
       <Tooltip>

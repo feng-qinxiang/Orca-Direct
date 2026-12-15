@@ -32,7 +32,16 @@ export const providers = defineFixture({
   width: 640,
   render: () => (
     <DirectProfilesSection
-      api={{ list, save: list, select: list, remove: list, models: async () => [] }}
+      api={{
+        list,
+        save: list,
+        select: list,
+        selectTask: list,
+        polish: async () => null,
+        remove: list,
+        models: async () => [],
+        probe: async () => ({ status: 'ok', ms: 210 })
+      }}
     />
   )
 })

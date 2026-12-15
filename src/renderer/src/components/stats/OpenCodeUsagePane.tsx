@@ -201,7 +201,11 @@ export function OpenCodeUsagePane(): React.JSX.Element {
             icon={<FolderKanban className="size-4" />}
           />
           <StatCard
-            label={t('auto.components.stats.OpenCodeUsagePane.15c34d4b08', 'Recorded cost')}
+            label={
+              summary?.hasUnpricedModels && summary.estimatedCostUsd !== null
+                ? t('stats.usageBreakdown.partialRecorded', 'Recorded cost (partial)')
+                : t('auto.components.stats.OpenCodeUsagePane.15c34d4b08', 'Recorded cost')
+            }
             value={formatCost(summary?.estimatedCostUsd ?? null)}
             icon={<Coins className="size-4" />}
           />

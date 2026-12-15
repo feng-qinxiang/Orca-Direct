@@ -1,6 +1,8 @@
+import { DirectPolishModel } from '../../pane/dock/direct-chat-model'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
-import { memo, useContext } from 'react'
+import { memo, useContext, useState } from 'react'
+import { PolishButton, PolishDialog, type PolishTarget } from './NativeChatPolish'
 import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -30,6 +32,8 @@ import type { NativeChatOptionPickerRequest } from '../../session/options/contro
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
 export type NativeChatComposerActionsProps = {
+  polishInput?: PolishTarget['input']
+  composing?: () => boolean
   editSession?: { cancel: () => void; saveBlockedReason?: string }
   attachDisabled: boolean
   dictationDisabled: boolean
@@ -80,6 +84,8 @@ export type NativeChatComposerActionsProps = {
 // Memoized: typing re-renders the composer per keystroke, and these controls rarely change with it.
 export const NativeChatComposerActions = memo(function NativeChatComposerActions({
   editSession,
+  polishInput,
+  composing,
   attachDisabled,
   dictationDisabled,
   sendDisabled,
@@ -116,6 +122,13 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   useUiLanguageRevision()
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
+  const choice = useContext(DirectPolishModel)
+  const request = window.api?.directProfiles?.polish
+  const polish =
+    choice && request && polishInput && composing && !editSession && !isDictating
+      ? { choice, request, input: polishInput, composing }
+      : null
+  const [polishing, setPolishing] = useState<PolishTarget | null>(null)
   const roomReplies = useContext(NativeChatRoomContext)?.replies
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
@@ -231,6 +244,15 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
+    ...(polish
+      ? [
+          {
+            id: 'polish',
+            priority: 1,
+            content: <PolishButton disabled={!hasDraft} open={() => setPolishing(polish)} />
+          }
+        ]
+      : []),
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
     {
       id: 'permissions',
@@ -316,45 +338,48 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       : [])
   ]
   const toolbar = (
-    <NativeChatComposerToolbar
-      left={left}
-      focusComposer={focusComposer}
-      right={right}
-      primary={
-        steerPreview && !editSession && (steerPreview === 'steer-queued' || !sendDisabled) ? (
-          <NativeChatComposerPrimaryButton
-            data-native-chat-steer-preview={steerPreview}
-            aria-label={steerPreviewLabel}
-            onClick={(event) => {
-              // As Send: the action can change between a double-click's presses (Steer, then Steer queued).
-              if (event.detail <= 1) {
-                onSteerPreview?.()
-              }
-            }}
-          >
-            {steerPreview === 'queue' ? (
-              <ListEnd className="size-4" />
-            ) : interruptsPreview ? (
-              <CircleStop className="size-4" />
-            ) : (
-              <CornerDownRight className="size-4" />
-            )}
-          </NativeChatComposerPrimaryButton>
-        ) : sendHint ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
-              <span className="inline-flex">{sendButton}</span>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {sendHint}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          sendButton
-        )
-      }
-    />
+    <>
+      {polishing && polish && <PolishDialog target={polishing} close={() => setPolishing(null)} />}
+      <NativeChatComposerToolbar
+        left={left}
+        focusComposer={focusComposer}
+        right={right}
+        primary={
+          steerPreview && !editSession && (steerPreview === 'steer-queued' || !sendDisabled) ? (
+            <NativeChatComposerPrimaryButton
+              data-native-chat-steer-preview={steerPreview}
+              aria-label={steerPreviewLabel}
+              onClick={(event) => {
+                // As Send: the action can change between a double-click's presses (Steer, then Steer queued).
+                if (event.detail <= 1) {
+                  onSteerPreview?.()
+                }
+              }}
+            >
+              {steerPreview === 'queue' ? (
+                <ListEnd className="size-4" />
+              ) : interruptsPreview ? (
+                <CircleStop className="size-4" />
+              ) : (
+                <CornerDownRight className="size-4" />
+              )}
+            </NativeChatComposerPrimaryButton>
+          ) : sendHint ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
+                <span className="inline-flex">{sendButton}</span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {sendHint}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            sendButton
+          )
+        }
+      />
+    </>
   )
   if (!saveReason) {
     return toolbar

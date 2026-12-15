@@ -1,4 +1,5 @@
-// Pure status and search filters for the Activity inbox toolbar.
+// Status and search filters for the Activity inbox toolbar.
+import { useMemo } from 'react'
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/bot-items'
@@ -13,19 +14,40 @@ import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 
 export type { ActivityInboxStatusFilter }
 
+type InboxFilters = {
+  unreadsOnly: boolean
+  keptWhileUnreadsOnly: ReadonlySet<string>
+  statusFilter: ActivityInboxStatusFilter
+  searchQuery: string
+}
+
+export function useActivityInboxFilters(
+  entries: readonly ActivityInboxEntry[],
+  { unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery }: InboxFilters
+): { statusEntries: ActivityInboxEntry[]; shownEntries: ActivityInboxEntry[] } {
+  const statusEntries = useMemo(
+    () =>
+      filterActivityInboxEntries(entries, {
+        unreadsOnly,
+        keptWhileUnreadsOnly,
+        statusFilter: 'all',
+        searchQuery
+      }),
+    [entries, unreadsOnly, keptWhileUnreadsOnly, searchQuery]
+  )
+  const shownEntries = useMemo(
+    () =>
+      statusFilter === 'all'
+        ? statusEntries
+        : statusEntries.filter((entry) => matchesActivityInboxStatusFilter(entry, statusFilter)),
+    [statusEntries, statusFilter]
+  )
+  return { statusEntries, shownEntries }
+}
+
 export function filterActivityInboxEntries(
   entries: readonly ActivityInboxEntry[],
-  {
-    unreadsOnly,
-    keptWhileUnreadsOnly,
-    statusFilter,
-    searchQuery
-  }: {
-    unreadsOnly: boolean
-    keptWhileUnreadsOnly: ReadonlySet<string>
-    statusFilter: ActivityInboxStatusFilter
-    searchQuery: string
-  }
+  { unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery }: InboxFilters
 ): ActivityInboxEntry[] {
   return entries.filter((entry) => {
     if (unreadsOnly && !isListedUnderUnreads(entry, keptWhileUnreadsOnly)) {

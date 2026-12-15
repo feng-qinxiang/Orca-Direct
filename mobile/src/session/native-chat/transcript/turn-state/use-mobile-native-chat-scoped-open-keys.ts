@@ -6,7 +6,8 @@ const EMPTY_TURN_IDS: ReadonlySet<string> = new Set()
 const MAX_EXPANDED_TURNS = 128
 
 export function useMobileNativeChatScopedOpenKeys(
-  scopeKey: string
+  scopeKey: string,
+  limit = MAX_EXPANDED_TURNS
 ): [ReadonlySet<string>, (key: string) => void] {
   const [state, setState] = useState<{ scopeKey: string; keys: ReadonlySet<string> }>(() => ({
     scopeKey,
@@ -17,7 +18,7 @@ export function useMobileNativeChatScopedOpenKeys(
       setState((current) => {
         const next = new Set(current.scopeKey === scopeKey ? current.keys : [])
         if (!next.delete(key)) {
-          if (next.size >= MAX_EXPANDED_TURNS) {
+          if (next.size >= limit) {
             const oldest = next.values().next().value
             if (oldest) {
               next.delete(oldest)
@@ -28,7 +29,7 @@ export function useMobileNativeChatScopedOpenKeys(
         return { scopeKey, keys: next }
       })
     },
-    [scopeKey]
+    [scopeKey, limit]
   )
   return [state.scopeKey === scopeKey ? state.keys : EMPTY_TURN_IDS, toggle]
 }

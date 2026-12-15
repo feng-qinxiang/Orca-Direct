@@ -23,7 +23,7 @@ export type ClaudeUsageSummary = {
   cacheWriteTokens: number
   cacheReuseRate: number | null
   estimatedCostUsd: number | null
-  /** A row carried a model name that has no pricing entry, so its tokens are missing from `estimatedCostUsd`. */
+  /** Some usage could not be priced, including rows with no model name. */
   hasUnpricedModels: boolean
   topModel: string | null
   topProject: string | null
@@ -48,6 +48,7 @@ export type ClaudeUsageBreakdownRow = {
   cacheReadTokens: number
   cacheWriteTokens: number
   estimatedCostUsd: number | null
+  hasUnpricedModels?: boolean
 }
 
 export type ClaudeUsageSessionRow = {

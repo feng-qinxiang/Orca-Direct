@@ -72,6 +72,7 @@ export default function ActivityPrototypePage(): React.JSX.Element {
     effectiveSelectedPaneKey,
     visibleThreads,
     markAllReadThreads,
+    liveTasks,
     visibleThreadGroups
   } = useAgentPaneThreads({ query, readFilter, groupBy, selectedPaneKey, showChildAgents })
   if (!selectedPaneKeyIsLive) {
@@ -340,6 +341,7 @@ export default function ActivityPrototypePage(): React.JSX.Element {
           onMarkAllThreadsRead={markAllThreadsRead}
           hasCompletedThreads={hasCompletedThreads}
           onClearCompleted={handleClearCompleted}
+          liveTasks={liveTasks}
           visibleThreadGroups={visibleThreadGroups}
           visibleThreadCount={visibleThreads.length}
           selectedPaneKey={selectedThread?.paneKey ?? null}

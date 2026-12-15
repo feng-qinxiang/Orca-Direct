@@ -323,6 +323,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
         <NativeChatRailMessagePanel
           panelRef={panelRef}
           panelId={panelId}
+          searchRows={rail.searchRows}
           items={items}
           positions={positions}
           activeId={rail.activeId}

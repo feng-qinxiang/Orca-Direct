@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import {
   directChatPick,
+  directCapabilityLabel,
   type DirectAgent,
   type DirectPhoneChat,
   type DirectSelection
@@ -130,12 +131,16 @@ export function useMobileDirectModels(
     if (!chat) {
       return []
     }
+    const images = t('chat.direct.images', 'Image input')
+    const tools = t('chat.direct.tools', 'Tool calls')
     const choices = chat.profiles
       .flatMap(({ id, name, models }) =>
-        models.map(({ model, alias, favorite }) => ({
+        models.map(({ model, alias, favorite, ...info }) => ({
           value: key({ id, model }),
           label: `${favorite ? '★ ' : ''}${alias || model}`,
-          description: alias ? `${name} · ${model}` : name,
+          description: [name, alias && model, directCapabilityLabel(info, images, tools)]
+            .filter(Boolean)
+            .join(' · '),
           favorite
         }))
       )

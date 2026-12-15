@@ -35,10 +35,8 @@ export function ClaudeUsageDetails({
           topLabel={t('auto.components.stats.ClaudeUsagePane.c3fdbc5474', 'Top model:')}
           topValue={summary?.topModel}
           rows={modelBreakdown.map((row) => ({
-            key: row.key,
-            label: row.label,
+            ...row,
             tokens: row.inputTokens + row.outputTokens,
-            sessions: row.sessions,
             eventsOrTurns: row.turns
           }))}
           eventsOrTurns="turns"
@@ -48,10 +46,8 @@ export function ClaudeUsageDetails({
           topLabel={t('auto.components.stats.ClaudeUsagePane.f97435845c', 'Top project:')}
           topValue={summary?.topProject}
           rows={projectBreakdown.map((row) => ({
-            key: row.key,
-            label: row.label,
+            ...row,
             tokens: row.inputTokens + row.outputTokens,
-            sessions: row.sessions,
             eventsOrTurns: row.turns
           }))}
           eventsOrTurns="turns"

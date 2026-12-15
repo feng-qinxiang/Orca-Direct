@@ -155,6 +155,7 @@ export function pushNotificationRouteData(
   const accessRequestId = botAccessRequestIdOfNotice(payload.notificationId)
   return {
     hostId,
+    ...(payload.notificationId ? { notificationId: payload.notificationId } : {}),
     ...(payload.paneKey ? { paneKey: payload.paneKey } : {}),
     ...(payload.worktreeId ? { worktreeId: payload.worktreeId } : {}),
     ...(payload.executionHost ? { executionHost: payload.executionHost } : {}),

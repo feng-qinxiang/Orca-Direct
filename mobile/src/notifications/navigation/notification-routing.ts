@@ -5,7 +5,12 @@ import {
 import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../../navigation/host-stack-navigation'
 import { botGroupIdOfRoomPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
-import { mobileSessionAccessTarget } from '../../session/mobile-session-item-target'
+import {
+  mobileSessionAccessTarget,
+  parseMobileSessionItemTarget
+} from '../../session/mobile-session-item-target'
+import { chatPaneKeySessionId } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import { worktreeIdsEqual } from '../../../../src/shared/worktree/id'
 import type { HostCredentialStatus } from '../../host-catalog/host-profile'
 
 export type NotificationNavigationOptions = {
@@ -15,6 +20,45 @@ export type NotificationNavigationOptions = {
 
 function readNonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null
+}
+
+// Host-minted prompt notices carry the journal item id. Redacted and older alerts stay pane-only.
+function promptTarget(id: unknown, paneKey: string | null, workspace: string, host?: string) {
+  if (typeof id !== 'string' || id.length > 2048 || !paneKey) {
+    return undefined
+  }
+  try {
+    let producer = id
+    if (host) {
+      const pair: unknown = JSON.parse(id)
+      if (
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        pair[0] !== host ||
+        typeof pair[1] !== 'string'
+      ) {
+        return undefined
+      }
+      producer = pair[1]
+    }
+    const [prefix, scope, chat, kind, item, ...extra] = producer.split(':')
+    if (prefix !== 'agent-attention' || kind !== 'prompt' || !item || extra.length) {
+      return undefined
+    }
+    const parts = decodeURIComponent(scope).split('\u0000')
+    const sessionId = decodeURIComponent(chat)
+    if (
+      parts.length !== 3 ||
+      !worktreeIdsEqual(parts[2], workspace) ||
+      chatPaneKeySessionId(paneKey) !== sessionId
+    ) {
+      return undefined
+    }
+    const target = JSON.stringify({ sessionId, itemId: decodeURIComponent(item) })
+    return parseMobileSessionItemTarget(target) ? target : undefined
+  } catch {
+    return undefined
+  }
 }
 
 // Host-only taps need no stack coordination; sessionTarget identifies deep workspace destinations.
@@ -59,7 +103,7 @@ export function getNotificationNavigationTarget(
     record.executionHost !== undefined &&
     record.executionHost !== null &&
     !(typeof record.executionHost === 'string' && rawExecutionHost === null)
-  const invalidGroupExecutionHost =
+  const invalidExecutionHost =
     hasExecutionHost &&
     rawExecutionHost?.trim() !== LOCAL_EXECUTION_HOST_ID &&
     executionHost?.kind !== 'runtime'
@@ -67,10 +111,10 @@ export function getNotificationNavigationTarget(
   const credentialStatus = options.credentialStatusByHostId?.get(hostId)
   return {
     hostId,
-    sessionTarget: groupId
-      ? invalidGroupExecutionHost
-        ? null
-        : {
+    sessionTarget: invalidExecutionHost
+      ? null
+      : groupId
+        ? {
             name: HOST_GROUP_ROUTE,
             params: {
               hostId,
@@ -78,16 +122,22 @@ export function getNotificationNavigationTarget(
               ...(executionHost?.kind === 'runtime' ? { executionHost: executionHost.id } : {})
             }
           }
-      : worktreeId
-        ? mobileSessionRouteTarget({
-            hostId,
-            worktreeId,
-            paneKey: paneKey ?? undefined,
-            // An access request's push opens its decision in the bot's panel.
-            ...(accessRequestId ? { botItem: mobileSessionAccessTarget(accessRequestId) } : {}),
-            ...(executionHost?.kind === 'runtime' ? { executionHost: executionHost.id } : {})
-          })
-        : null,
+        : worktreeId
+          ? mobileSessionRouteTarget({
+              hostId,
+              worktreeId,
+              paneKey: paneKey ?? undefined,
+              botItem: accessRequestId
+                ? mobileSessionAccessTarget(accessRequestId)
+                : promptTarget(
+                    record.notificationId,
+                    paneKey,
+                    worktreeId,
+                    executionHost?.kind === 'runtime' ? executionHost.id : undefined
+                  ),
+              ...(executionHost?.kind === 'runtime' ? { executionHost: executionHost.id } : {})
+            })
+          : null,
     ...(credentialStatus === 'missing'
       ? { credentialRecovery: 're-pair' as const }
       : credentialStatus === 'temporarily-unavailable'

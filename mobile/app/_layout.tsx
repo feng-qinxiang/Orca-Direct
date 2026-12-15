@@ -5,7 +5,7 @@ import {
   notificationViewingOfRoute,
   setNotificationViewingWorkspace
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react'
 import { View } from 'react-native'
 import {
   Stack,
@@ -108,7 +108,8 @@ export default function RootLayout() {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
   useFollowDeviceUiLocale()
-  const openNotificationRoute = useOpenNotificationRoute()
+  const navigateNotification = useOpenNotificationRoute()
+  const openNotificationRoute = useEffectEvent(navigateNotification)
   usePairingLinks()
   const splashHiddenRef = useRef(false)
 
@@ -127,6 +128,7 @@ export default function RootLayout() {
   // Notification taps arrive through expo-notifications, not Linking; route both cold and warm responses to their host/worktree.
   useEffect(() => {
     let disposed = false
+    let latestTap = 0
 
     function clearLastNotificationResponse() {
       try {
@@ -180,11 +182,12 @@ export default function RootLayout() {
         }
       }
 
+      const tap = ++latestTap
       const target = await getNavigationTarget(response.notification)
-      clearLastNotificationResponse()
-      if (disposed) {
+      if (disposed || tap !== latestTap) {
         return
       }
+      clearLastNotificationResponse()
       if (target) {
         openNotificationRoute(target)
       }
@@ -204,7 +207,7 @@ export default function RootLayout() {
       disposed = true
       sub.remove()
     }
-  }, [openNotificationRoute])
+  }, [])
 
   // Hide splash only after Stack layout; a placeholder render can precede real screen content and expose a grey gap.
   const onNavigatorLayout = useCallback(async () => {

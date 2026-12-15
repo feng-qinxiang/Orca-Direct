@@ -120,7 +120,7 @@ export function MobileNativeChatContextSection({
   if (!usage) {
     return null
   }
-  const { filled } = contextUsageRingReadout(usage)
+  const { filled, tokens } = contextUsageRingReadout(usage)
   return (
     <>
       <SectionHeader title={t('chat.contextUsage.title', 'Context')} />
@@ -130,6 +130,13 @@ export function MobileNativeChatContextSection({
           title={t('chat.contextUsage.used', '{{percent}}% used', {
             percent: String(Math.round(filled))
           })}
+          subtitle={
+            tokens
+              ? t('chat.contextUsage.remaining', '{{remaining}} tokens left in window', {
+                  remaining: tokens.remaining
+                })
+              : undefined
+          }
           detail={
             <View style={styles.track}>
               <View

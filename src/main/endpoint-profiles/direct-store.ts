@@ -13,7 +13,11 @@ import { join } from 'node:path'
 import { credential } from './keychain'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { directAgentIds, type DirectState } from '../../shared/agent-accounts/direct-profiles'
+import {
+  directAgentIds,
+  directTasks,
+  type DirectState
+} from '../../shared/agent-accounts/direct-profiles'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
 import { getActiveProfileStateLocation } from '../persistence/profile-state/offline-access/profile-state-active-location'
@@ -21,6 +25,8 @@ import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
 import { writeOwnerOnlyFileDurable } from '../filesystem/owner-only-durable-file-write'
 
 export const agent = lazyZodSchema(() => z.enum(directAgentIds))
+export const task = lazyZodSchema(() => z.enum(directTasks))
+export const taskModel = lazyZodSchema(() => bindingSchema.extend({ agent }))
 const base = lazyZodSchema(() =>
   z
     .string()
@@ -45,6 +51,13 @@ const base = lazyZodSchema(() =>
       return url.href.replace(/\/+$/, '')
     })
 )
+const capabilities = lazyZodSchema(() =>
+  z.strictObject({
+    context: z.number().int().positive().max(1_000_000_000).optional(),
+    images: z.boolean().optional(),
+    tools: z.boolean().optional()
+  })
+)
 const profile = lazyZodSchema(() =>
   z.strictObject({
     id: z.uuid(),
@@ -56,7 +69,8 @@ const profile = lazyZodSchema(() =>
     modelSettings: z
       .record(
         model,
-        z.strictObject({
+        capabilities.extend({
+          reported: capabilities.optional(),
           alias: z
             .string()
             .trim()
@@ -91,6 +105,7 @@ export const draftSchema = lazyZodSchema(() =>
 const state = lazyZodSchema(() =>
   z.strictObject({
     profiles: z.array(profile),
+    tasks: z.partialRecord(task, taskModel).optional(),
     bindings: z.partialRecord(agent, bindingSchema),
     chats: z.record(z.string().max(160), chatBinding.nullable()).default({})
   })
@@ -107,8 +122,8 @@ function storePath(): string {
   return join(directory, 'direct-profiles', 'profiles.json')
 }
 
-export function publicState({ profiles, bindings }: DirectState): DirectState {
-  return { profiles, bindings }
+export function publicState({ profiles, bindings, tasks }: DirectState): DirectState {
+  return { profiles, bindings, tasks }
 }
 
 export async function readDirectStore(path = storePath()): Promise<z.infer<typeof state>> {
@@ -120,6 +135,22 @@ export async function readDirectStore(path = storePath()): Promise<z.infer<typeo
     }
     throw new Error('Cannot read Orca direct providers. No changes were made.')
   }
+}
+
+// Only overlapping read-only chat projections share a parse. Transactions always read fresh data.
+const chatReads = new Map<string, ReturnType<typeof readDirectStore>>()
+export function readDirectChatStore(path = storePath()) {
+  const pending = chatReads.get(path)
+  if (pending) {
+    return pending
+  }
+  const read = readDirectStore(path).finally(() => {
+    if (chatReads.get(path) === read) {
+      chatReads.delete(path)
+    }
+  })
+  chatReads.set(path, read)
+  return read
 }
 
 export function updateDirectProfiles(
@@ -141,6 +172,7 @@ export function updateDirectProfiles(
         }
       }
       await writeOwnerOnlyFileDurable(path, JSON.stringify(next))
+      chatReads.delete(path)
     } catch (error) {
       if (added && replacement) {
         await credential(added, 'remove').catch(() => undefined)

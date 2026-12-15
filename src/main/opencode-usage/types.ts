@@ -89,6 +89,7 @@ export type OpenCodeUsageDailyAggregate = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  hasUnpricedModels?: boolean
 }
 
 export type OpenCodeUsagePersistedDatabase = OpenCodeUsageProcessedDatabase & {

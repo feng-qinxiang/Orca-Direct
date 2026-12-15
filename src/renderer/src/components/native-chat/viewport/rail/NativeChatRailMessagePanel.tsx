@@ -1,7 +1,7 @@
 // The long-chat list beside the rail: inline (no portal, no global Escape) so hover mode never owns focus or keys.
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { CornerDownRight, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
 import { cn } from '@/lib/class-names'
@@ -12,8 +12,12 @@ import {
   getNativeChatMessageDay,
   getNativeChatMessageTimeFormatter
 } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-time'
-import type { NativeChatRailItem } from './native-chat-message-rail-items'
-import { filterNativeChatRailItems, nativeChatRailRowDisplay } from './native-chat-rail-filter'
+import type { NativeChatRailItem, NativeChatRailTurnRows } from './native-chat-message-rail-items'
+import {
+  filterNativeChatRailItems,
+  nativeChatRailReplies,
+  nativeChatRailRowDisplay
+} from './native-chat-rail-filter'
 import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
 import type { NativeChatRailListMode } from './use-native-chat-rail-list-open'
 
@@ -27,6 +31,7 @@ const MARK_CLASS = 'bg-transparent p-0 font-semibold text-theme-accent'
 export function NativeChatRailMessagePanel({
   panelRef,
   panelId,
+  searchRows,
   items,
   positions,
   activeId,
@@ -41,6 +46,7 @@ export function NativeChatRailMessagePanel({
 }: {
   panelRef: React.RefObject<HTMLDivElement | null>
   panelId: string
+  searchRows?: NativeChatRailTurnRows
   /** Every prompt, loaded or outline-only, oldest first. */
   items: readonly NativeChatRailItem[]
   /** Each message's place in the whole conversation, as its tick numbers it. */
@@ -67,7 +73,15 @@ export function NativeChatRailMessagePanel({
   const [timeWidth, setTimeWidth] = useState(0)
   const alignRef = useRef<'center' | 'auto'>('center')
 
-  const results = useMemo(() => filterNativeChatRailItems(items, query), [items, query])
+  const searching = query.trim().length > 0
+  const replies = useMemo(
+    () => (searching && searchRows ? nativeChatRailReplies(searchRows) : undefined),
+    [searching, searchRows]
+  )
+  const results = useMemo(
+    () => filterNativeChatRailItems(items, query, replies),
+    [items, query, replies]
+  )
   const times = useMemo(() => {
     const formatter = getNativeChatMessageTimeFormatter(intlLocale, today)
     const byId = new Map<string, string>()
@@ -169,7 +183,10 @@ export function NativeChatRailMessagePanel({
     results.length === 0 ? t('components.native-chat.railNoMatches', 'No messages match') : null
   // The list keeps the full list's height while filtering, so the field never moves.
   const listHeight = items.length * ROW_PX + LIST_PAD_TOP_PX + LIST_PAD_BOTTOM_PX
-  const filterLabel = t('components.native-chat.railFilterPlaceholder', 'Filter your messages')
+  const filterLabel = t(
+    'components.native-chat.railFilterPlaceholder',
+    'Search prompts and reply previews'
+  )
   const listId = `${panelId}-list`
 
   return (
@@ -205,7 +222,7 @@ export function NativeChatRailMessagePanel({
         onFocusLeave()
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') {
+        if (event.nativeEvent.isComposing || event.keyCode === 229 || event.key !== 'Escape') {
           return
         }
         event.preventDefault()
@@ -248,6 +265,9 @@ export function NativeChatRailMessagePanel({
             setQuery(next)
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+              return
+            }
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               move(event.key === 'ArrowDown' ? 1 : -1)
@@ -291,7 +311,10 @@ export function NativeChatRailMessagePanel({
             const { item } = result
             const selected = virtualItem.index === highlightIndex
             const current = item.id === activeId
-            const display = nativeChatRailRowDisplay(nativeChatRailItemLabel(item, t), result.match)
+            const display = nativeChatRailRowDisplay(
+              result.reply ?? nativeChatRailItemLabel(item, t),
+              result.match
+            )
             const { mark } = display
             return (
               <div
@@ -321,6 +344,12 @@ export function NativeChatRailMessagePanel({
                 <span className="min-w-6 shrink-0 text-right tabular-nums opacity-70">
                   {(positions.get(item.id) ?? 0) + 1}
                 </span>
+                {result.reply ? (
+                  <CornerDownRight
+                    className="size-3 shrink-0"
+                    aria-label={t('components.native-chat.railReply', 'Reply')}
+                  />
+                ) : null}
                 <span className={cn('min-w-0 flex-1 truncate', current && 'font-semibold')}>
                   {mark === null ? (
                     display.text

@@ -10,7 +10,7 @@ export const getDirectSearchEntries = createLocalizedCatalog((): SettingsSearchE
     keywords: [
       ...translateSearchKeyword(
         'accounts.direct.keywords',
-        'API provider model endpoint cc-switch'
+        'API provider model endpoint cc-switch auxiliary prompt polish commit title'
       ),
       ...Object.values(directAgents).map((agent) => agent.label)
     ]

@@ -442,6 +442,7 @@
       "acceptPromptSuggestion": "接受建议"
     },
     "contextUsage": {
+      "remaining": "窗口剩余 {{remaining}} token",
       "title": "上下文",
       "left": "剩余 {{percent}}% 上下文",
       "used": "已用 {{percent}}%",
@@ -477,7 +478,11 @@
       "forkFromResponse": "从此回复创建分支",
       "moreActions": "更多操作"
     },
+    "reasoning": "推理",
+    "thought": "已思考",
+    "thoughtForDuration": "思考了 {{duration}}",
     "messageActionsSheet": {
+      "read": "专注阅读",
       "copyAndStartNewChat": "复制并开启新聊天",
       "clipboardRejected": "剪贴板拒绝接收该文本",
       "copyFailed": "复制失败",
@@ -751,6 +756,8 @@
     "direct": {
       "system": "系统默认",
       "child": "子智能体",
+      "images": "图片输入",
+      "tools": "工具调用",
       "main": "中转站模型",
       "missing": "模型已失效，请重新选择",
       "follow": "跟随主模型",

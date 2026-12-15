@@ -2,8 +2,6 @@ import React, { useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { SidebarActivityBadge, useSidebarActivitySummary } from './sidebar-activity-badge'
-import { activityThreadStatusId } from '@/components/activity/threads/activity-thread-presentation'
-import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
@@ -60,22 +58,10 @@ export default function SidebarAgentsList({
     showChildAgents,
     badgeOnly: !active
   })
-  const { visibleThreads } = threads
-
-  const counts = { attention: 0, working: 0 }
-  for (const thread of visibleThreads) {
-    if (!thread.currentAgentState) {
-      continue
-    }
-    const status = activityThreadStatusId(thread)
-    if (agentListStatusNeedsYou(status)) {
-      counts.attention += 1
-    } else if (status === 'working' || status === 'monitoring') {
-      counts.working += 1
-    }
-  }
-
-  const summary = useSidebarActivitySummary(counts)
+  const summary = useSidebarActivitySummary({
+    attention: threads.liveTasks.attention.length,
+    working: threads.liveTasks.working.length
+  })
   const badge = (
     <>
       {badgeTarget ? createPortal(<SidebarActivityBadge summary={summary} />, badgeTarget) : null}
@@ -217,6 +203,7 @@ function SidebarAgentsListBody({
         onMarkAllThreadsRead={markAllThreadsRead}
         hasCompletedThreads={hasCompletedThreads}
         onClearCompleted={handleClearCompleted}
+        liveTasks={threads.liveTasks}
         visibleThreadGroups={visibleThreadGroups}
         visibleThreadCount={visibleThreads.length}
         selectedPaneKey={effectiveSelectedPaneKey}

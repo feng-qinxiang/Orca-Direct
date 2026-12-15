@@ -8,6 +8,7 @@ import {
   writeOpenCodeUsageDatabase
 } from './opencode-usage-sqlite-fixture'
 import { scanOpenCodeUsageDatabases } from './scanner'
+import { buildOpenCodeUsageBreakdownRows, buildOpenCodeUsageSummary } from './snapshot-rollups'
 
 type ScanResult = Awaited<ReturnType<typeof scanOpenCodeUsageDatabases>>
 
@@ -28,6 +29,33 @@ function writeStore(dataDir: string, sessionId: string, directory: string, token
 }
 
 describe('scanOpenCodeUsageDatabases', () => {
+  it('keeps a partial cost when one session in a cached daily aggregate has no price', async () => {
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', root)
+    writeOpenCodeUsageDatabase(join(root, 'opencode', 'opencode.db'), {
+      generation: 'v2-only',
+      v2Sessions: [
+        { id: 'ses_known', directory: root, tokensInput: 10, cost: 1.25 },
+        { id: 'ses_missing', directory: root, tokensInput: 20 }
+      ]
+    })
+    const first = await scanOpenCodeUsageDatabases([], [])
+    const { dailyAggregates, sessions } = await scanOpenCodeUsageDatabases(
+      [],
+      first.processedDatabases
+    )
+    const partial = { estimatedCostUsd: 1.25, hasUnpricedModels: true }
+    expect(dailyAggregates).toMatchObject([{ ...partial, eventCount: 2 }])
+    expect(buildOpenCodeUsageSummary('all', 'all', dailyAggregates, sessions)).toMatchObject(
+      partial
+    )
+    for (const kind of ['model', 'project'] as const) {
+      expect(buildOpenCodeUsageBreakdownRows(kind, dailyAggregates, sessions)).toMatchObject([
+        partial
+      ])
+    }
+  })
+
   it('attributes sessions from the default store and every managed account store', async () => {
     const worktreePath = join(root, 'repo', 'wt-1')
     mkdirSync(worktreePath, { recursive: true })

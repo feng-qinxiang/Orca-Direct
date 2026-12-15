@@ -19,6 +19,7 @@ export type DirectModelControl = {
   select: (picked: DirectSelection | null, child: boolean) => Promise<boolean>
 }
 
+export const DirectPolishModel = createContext<DirectChat['polish']>(undefined)
 export const DirectChatModel = createContext<DirectModelControl | null>(null)
 
 export function pinnedModel(

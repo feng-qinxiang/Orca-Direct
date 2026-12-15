@@ -30,8 +30,16 @@ export function useNotificationPaneNavigation({
 }) {
   const request = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const applied = useRef<typeof request>(null)
+  const opening = useRef<{ request: typeof request } | null>(null)
 
   useEffect(() => {
+    // A disconnect supersedes an unfinished open. A completed tap must never steal focus later.
+    if (opening.current && connState !== undefined && connState !== 'connected') {
+      if (opening.current.request === applied.current) {
+        applied.current = null
+      }
+      opening.current = null
+    }
     const paneKey = request?.value
     if (!request || applied.current === request || !paneKey) {
       return
@@ -45,33 +53,31 @@ export function useNotificationPaneNavigation({
       return
     }
     const tab = notificationPaneTab(sessionTabs, paneKey)
-    if (
-      openNativeSession &&
-      connState !== undefined &&
-      connState !== 'connected' &&
-      (tab?.type === 'agent-session' || structuredSessionIdFromNotificationPane(paneKey))
-    ) {
-      return
-    }
     // A pre-reconnect inventory can predate the pane named by the push.
-    if (tab) {
+    const sessionId =
+      tab?.type === 'agent-session'
+        ? tab.sessionId
+        : structuredSessionIdFromNotificationPane(paneKey)
+    if (sessionId && openNativeSession && worktreeId) {
+      if (connState !== undefined && connState !== 'connected') {
+        return
+      }
+      const attempt = { request }
       applied.current = request
-      if (tab.type === 'agent-session' && openNativeSession && worktreeId) {
-        void openNativeSession({
-          kind: 'notification',
-          sessionId: tab.sessionId,
-          worktreeId,
-          agent: tab.agent
-        })
-      } else {
-        switchSessionTab(tab)
-      }
-    } else if (openNativeSession && worktreeId) {
-      const sessionId = structuredSessionIdFromNotificationPane(paneKey)
-      if (sessionId) {
-        applied.current = request
-        void openNativeSession({ kind: 'notification', sessionId, worktreeId })
-      }
+      opening.current = attempt
+      void openNativeSession({
+        kind: 'notification',
+        sessionId,
+        worktreeId,
+        ...(tab?.type === 'agent-session' ? { agent: tab.agent } : {})
+      }).finally(() => {
+        if (opening.current === attempt) {
+          opening.current = null
+        }
+      })
+    } else if (tab) {
+      applied.current = request
+      switchSessionTab(tab)
     }
   }, [
     request,

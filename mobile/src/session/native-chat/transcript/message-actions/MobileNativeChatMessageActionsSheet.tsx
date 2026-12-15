@@ -1,6 +1,7 @@
 import { useContext, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import {
+  BookOpen,
   Copy,
   GitFork,
   MessageSquarePlus,
@@ -28,6 +29,13 @@ import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
 import { isTransferableMobileImageBlock } from '../../composer/drafts/mobile-created-chat-draft'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
+import { nativeChatUserMessageFolds } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-user-message-fold'
+import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import {
+  nativeChatFontScale,
+  useNativeChatProseText,
+  useNativeChatTextSettings
+} from '../../preferences/native-chat-text-settings'
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
@@ -50,9 +58,9 @@ export function MobileNativeChatMessageActionsSheet({
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const [sheetVisible, setSheetVisible] = useState(true)
-  const [selecting, setSelecting] = useState(false)
+  const [screen, setScreen] = useState<'select' | 'read' | null>(null)
   // Wait for the drawer to unmount before presenting another native modal.
-  const afterCloseAction = useRef<'select' | 'rewind' | null>(null)
+  const afterCloseAction = useRef<'select' | 'read' | 'rewind' | null>(null)
   // Streaming updates must not reset an active native text selection.
   const [text] = useState(() => mobileNativeChatDisplayCopyText(message))
   const closeSheet = () => setSheetVisible(false)
@@ -175,8 +183,8 @@ export function MobileNativeChatMessageActionsSheet({
         onAfterClose={() => {
           const next = afterCloseAction.current
           afterCloseAction.current = null
-          if (next === 'select') {
-            return setSelecting(true)
+          if (next === 'select' || next === 'read') {
+            return setScreen(next)
           }
           onClose()
           if (next === 'rewind') {
@@ -197,6 +205,16 @@ export function MobileNativeChatMessageActionsSheet({
               ? ownMessageActions
               : [
                   copyAction,
+                  ...(message.role === 'assistant' && nativeChatUserMessageFolds(text)
+                    ? [
+                        {
+                          id: 'read',
+                          icon: BookOpen,
+                          label: t('chat.messageActionsSheet.read', 'Reading view'),
+                          onPress: () => void (afterCloseAction.current = 'read')
+                        }
+                      ]
+                    : []),
                   selectTextAction,
                   ...(fork && forkListed
                     ? [
@@ -213,22 +231,25 @@ export function MobileNativeChatMessageActionsSheet({
           }
         />
       </BottomDrawer>
-      {selecting ? <SelectTextScreen text={text} onClose={onClose} /> : null}
+      {screen ? <MessageScreen text={text} read={screen === 'read'} onClose={onClose} /> : null}
     </>
   )
 }
 
-function SelectTextScreen({
+function MessageScreen({
   text,
+  read,
   onClose
 }: {
   text: string
+  read: boolean
   onClose: () => void
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
+  const prose = useNativeChatProseText(nativeChatFontScale(useNativeChatTextSettings().size))
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View
@@ -244,7 +265,9 @@ function SelectTextScreen({
       >
         <View style={styles.header}>
           <Text style={styles.title}>
-            {t('chat.messageActionsSheet.selectText', 'Select text')}
+            {read
+              ? t('chat.messageActionsSheet.read', 'Reading view')
+              : t('chat.messageActionsSheet.selectText', 'Select text')}
           </Text>
           <Pressable
             onPress={onClose}
@@ -257,9 +280,13 @@ function SelectTextScreen({
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={styles.body}>
-          <Text selectable style={styles.text}>
-            {text}
-          </Text>
+          {read ? (
+            <MobileNativeChatMarkdown content={text} rangeSelectable {...prose} />
+          ) : (
+            <Text selectable style={styles.text}>
+              {text}
+            </Text>
+          )}
         </ScrollView>
       </View>
     </Modal>

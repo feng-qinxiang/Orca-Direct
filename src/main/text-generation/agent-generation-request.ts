@@ -1,3 +1,4 @@
+import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   generationArgumentText,
   type GenerationArgument
@@ -60,13 +61,35 @@ export async function runGenerationRequest(input: {
     input.operation === 'conversation-name'
       ? conversationNameTaskPrompt(input.prompt)
       : input.prompt
+  const local = input.target.kind === 'local' ? input.target : null
+  const operation = input.operation
+  if (
+    local &&
+    !local.wslDistro &&
+    (operation === 'conversation-name' || operation === 'commit-message') &&
+    (process.platform === 'darwin' || process.platform === 'win32') &&
+    hasAppEnvironment()
+  ) {
+    const direct = await runCancelableLocalGeneration(
+      operation,
+      local.cwd,
+      async (_, signal) => {
+        const { generateDirectTask } = await import('../endpoint-profiles/direct-task')
+        return generateDirectTask(operation, prompt, signal, input.shouldExecute)
+      },
+      local.laneId,
+      SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+    )
+    if (direct) {
+      return direct
+    }
+  }
   const planned = planCommitMessageGeneration(params, prompt)
   if (!planned.ok) {
     return { success: false, error: planned.error, ...textGenerationFailureCodeFields(planned) }
   }
   // Chats already run Orca's copy of an agent the user hasn't installed; its text tasks must too.
   // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
-  const local = input.target.kind === 'local' ? input.target : null
   const lookupTarget = local && !params.agentCommandOverride?.trim() ? local : null
   const lookupStartedAt = Date.now()
   const managedBinary = lookupTarget

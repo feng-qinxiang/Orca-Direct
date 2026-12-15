@@ -1,4 +1,4 @@
-// Filter the rail list over each prompt's first 200 characters, mapping matches back to original text offsets.
+// Search prompt and reply previews, preserving the original offsets for highlighting.
 
 import {
   buildLocaleLowercaseIndex,
@@ -6,20 +6,27 @@ import {
 } from '../../../../../../shared/locale-lowercase-index'
 import {
   AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS,
+  nativeChatTurnReplyPreviews,
   truncateOutlinePreview
 } from '../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
 import { getIntlLocale } from '@/i18n/i18n'
-import type { NativeChatRailItem } from './native-chat-message-rail-items'
+import type { NativeChatRailItem, NativeChatRailTurnRows } from './native-chat-message-rail-items'
 
 export type NativeChatRailMatch = { start: number; end: number }
 
 export type NativeChatRailResult = {
   item: NativeChatRailItem
   match: NativeChatRailMatch | null
+  reply?: string
 }
 
 // Items keep identity across stream frames, so each prompt is indexed once.
 const searchIndexes = new WeakMap<NativeChatRailItem, LocaleLowercaseIndex>()
+
+const replyIndexes = new WeakMap<
+  NativeChatRailItem,
+  { source: string; index: LocaleLowercaseIndex }
+>()
 
 function searchIndexOf(item: NativeChatRailItem): LocaleLowercaseIndex {
   let index = searchIndexes.get(item)
@@ -33,9 +40,23 @@ function searchIndexOf(item: NativeChatRailItem): LocaleLowercaseIndex {
   return index
 }
 
+export function nativeChatRailReplies(rows: NativeChatRailTurnRows): Map<string, string> {
+  const previews = nativeChatTurnReplyPreviews(rows.messages, rows.turnKeys)
+  const byPrompt = new Map<string, string>()
+  rows.messages.forEach((message, index) => {
+    const key = rows.turnKeys[index]
+    const reply = key && previews.get(key)
+    if (message.role === 'user' && reply) {
+      byPrompt.set(message.id, reply)
+    }
+  })
+  return byPrompt
+}
+
 export function filterNativeChatRailItems(
   items: readonly NativeChatRailItem[],
-  query: string
+  query: string,
+  replies?: ReadonlyMap<string, string>
 ): readonly NativeChatRailResult[] {
   const needle = buildLocaleLowercaseIndex(query.trim()).text
   if (needle.length === 0) {
@@ -43,14 +64,29 @@ export function filterNativeChatRailItems(
   }
   const results: NativeChatRailResult[] = []
   for (const item of items) {
-    const index = searchIndexOf(item)
-    const at = index.text.indexOf(needle)
+    let index = searchIndexOf(item)
+    let at = index.text.indexOf(needle)
+    let reply: string | undefined
+    if (at === -1) {
+      reply = replies?.get(item.id) ?? item.reply
+      if (reply) {
+        const cached = replyIndexes.get(item)
+        if (cached?.source === reply) {
+          index = cached.index
+        } else {
+          index = buildLocaleLowercaseIndex(reply)
+          replyIndexes.set(item, { source: reply, index })
+        }
+        at = index.text.indexOf(needle)
+      }
+    }
     if (at === -1) {
       continue
     }
     const last = at + needle.length - 1
     results.push({
       item,
+      reply,
       match: {
         start: index.originalStartByNormalizedOffset?.[at] ?? at,
         end: index.originalEndByNormalizedOffset?.[last] ?? last + 1

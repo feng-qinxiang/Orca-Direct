@@ -9,6 +9,8 @@ import {
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { ActivityThreadListToolbar } from './activity-thread-list-toolbar'
+import { ActivityTaskJumps } from './activity-task-jumps'
+import type { LiveActivityTasks } from './activity-thread-grouping'
 import {
   getActiveStickyHeaderIndex,
   getActiveStickyHeaderIndexForScroll,
@@ -59,6 +61,7 @@ export function ActivityThreadListPane({
   hasCompletedThreads,
   onClearCompleted,
   visibleThreadGroups,
+  liveTasks,
   visibleThreadCount,
   selectedPaneKey,
   onSelectThread,
@@ -97,6 +100,7 @@ export function ActivityThreadListPane({
   hasCompletedThreads?: boolean
   onClearCompleted?: () => void
   visibleThreadGroups: ActivityThreadGroup[]
+  liveTasks: LiveActivityTasks
   visibleThreadCount: number
   selectedPaneKey: string | null
   onSelectThread: (thread: AgentPaneThread) => void
@@ -321,6 +325,12 @@ export function ActivityThreadListPane({
         showFilterControls={showFilterControls}
         showOptionsMenu={showOptionsMenu}
         showInlineActions={showInlineActions}
+      />
+      <ActivityTaskJumps
+        tasks={liveTasks}
+        groups={visibleThreadGroups}
+        selectedPaneKey={selectedPaneKey}
+        onSelectThread={onSelectThread}
       />
       <div className="relative min-h-0 flex-1">
         <div

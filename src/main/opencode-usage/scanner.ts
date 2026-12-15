@@ -1,3 +1,4 @@
+import { addUsageCost } from '../usage/rollups/usage-cost'
 import { dirname } from 'node:path'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import Database from '../sqlite/sync-database'
@@ -27,15 +28,9 @@ import type {
 
 const YIELD_EVERY_DATABASES = 2
 
-function addCost(left: number | null, right: number | null): number | null {
-  if (left === null && right === null) {
-    return null
-  }
-  return (left ?? 0) + (right ?? 0)
-}
-
 type OpenCodeUsageMetric = {
   estimatedCostUsd: number | null
+  hasUnpricedModels?: boolean
   cacheWriteInputTokens?: number
 }
 
@@ -50,7 +45,7 @@ const openCodeUsageAggregation = createUsageEventAggregation<
       cacheWriteInputTokens: event.cacheWriteInputTokens ?? 0
     }),
     fold: (target, source) => {
-      target.estimatedCostUsd = addCost(target.estimatedCostUsd, source.estimatedCostUsd)
+      addUsageCost(target, source.estimatedCostUsd, source.hasUnpricedModels)
       target.cacheWriteInputTokens =
         (target.cacheWriteInputTokens ?? 0) + (source.cacheWriteInputTokens ?? 0)
     }

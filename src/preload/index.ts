@@ -229,6 +229,11 @@ const api = {
           remove: (id) => ipcRenderer.invoke('directProfiles:remove', id),
           select: (agent, selection) =>
             ipcRenderer.invoke('directProfiles:select', agent, selection),
+          selectTask: (task, choice) =>
+            ipcRenderer.invoke('directProfiles:selectTask', task, choice),
+          polish: (request) => ipcRenderer.invoke('directProfiles:polish', request),
+          probe: (draft, agent, model) =>
+            ipcRenderer.invoke('directProfiles:probe', draft, agent, model),
           models: (draft, agent) => ipcRenderer.invoke('directProfiles:models', draft, agent)
         }
       : undefined,

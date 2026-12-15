@@ -1,6 +1,7 @@
 import { directChangeSchema } from '../../shared/agent-accounts/direct-binding-schema'
 import {
   directModelsForTool,
+  directModelAllowed,
   type DirectChat,
   type DirectState
 } from '../../shared/agent-accounts/direct-profiles'
@@ -11,7 +12,7 @@ import { isUnsettledQueuedMessage } from '../native-chat/agent-session-journal/q
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { broadcastToFullWindowsOrFallback } from '../host/full-window-broadcast-port'
-import { agent, readDirectStore } from './direct-store'
+import { agent, readDirectChatStore, readDirectStore } from './direct-store'
 import {
   assertChatReleased,
   chatSelection,
@@ -52,19 +53,30 @@ export async function directChat(
   if (!record || (expectedFence !== undefined && record.lease.runtimeFence !== expectedFence)) {
     return null
   }
-  const store = await readDirectStore()
+  const store = await (change === undefined ? readDirectChatStore() : readDirectStore())
   const selected = chatSelection(store, name, id, !agentSessionNeverStarted(record))
-  function compatible({ profiles }: DirectState) {
-    return profiles
-      .map((p) => ({ ...p, models: directModelsForTool(p, name) }))
-      .filter((p) => p.models.length > 0)
+  function compatible({ profiles, tasks }: DirectState) {
+    const choice = tasks?.polish
+    const site = profiles.find((p) => p.id === choice?.id)
+    const polish =
+      choice &&
+      site?.models.includes(choice.model) &&
+      directModelAllowed(site, choice.agent, choice.model)
+        ? { ...choice, provider: site.name }
+        : undefined
+    return {
+      polish,
+      profiles: profiles
+        .map((p) => ({ ...p, models: directModelsForTool(p, name) }))
+        .filter((p) => p.models.length > 0)
+    }
   }
   if (!eligible(id)) {
     return null
   }
   if (change === undefined) {
     return {
-      profiles: compatible(store),
+      ...compatible(store),
       selected
     }
   }
@@ -128,7 +140,7 @@ export async function directChat(
     )
     broadcastToFullWindowsOrFallback(null, 'directProfiles:chatChanged', id)
     return {
-      profiles: compatible(next),
+      ...compatible(next),
       selected: choice
     }
   })

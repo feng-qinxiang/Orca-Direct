@@ -140,6 +140,23 @@ export function createNativeChatPromptInput({
         to: promptTextPosition(doc, to ?? 0)
       })
     }),
+    plainTextRange: (from, to) => {
+      if (isNativeChatComposerEditorDisposed(editor)) {
+        return false
+      }
+      const { doc } = editor.state
+      let plain = true
+      doc.nodesBetween(
+        promptTextPosition(doc, from, 'before'),
+        promptTextPosition(doc, to, 'after'),
+        (node) => {
+          if (node.isLeaf && !node.isText) {
+            plain = false
+          }
+        }
+      )
+      return plain
+    },
     applyTextEdit: (edit) =>
       isNativeChatComposerEditorDisposed(editor) ? false : applyPromptTextChanges(editor, edit),
     insertSkill: whenLive((from, to, token, path) => {

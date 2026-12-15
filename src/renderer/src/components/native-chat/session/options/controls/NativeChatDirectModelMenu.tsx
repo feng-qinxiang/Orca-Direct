@@ -12,6 +12,8 @@ import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-window
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   directModelLabel,
+  directCapabilityLabel,
+  directCapabilities,
   directModelSettings,
   type DirectSelection
 } from '../../../../../../../shared/agent-accounts/direct-profiles'
@@ -41,6 +43,7 @@ function DirectModelList({
     key: string
     label: string
     provider: string
+    capabilities?: string
     favorite?: boolean
     keywords?: string[]
     pick: DirectSelection | null
@@ -50,17 +53,28 @@ function DirectModelList({
       { heading: '', options: [{ key: 'default', label: fallback, provider: '', pick: null }] },
       ...profiles.map((p) => ({
         heading: p.name,
-        options: p.models.map((model) => ({
-          key: `${p.id}:${model}`,
-          label: directModelLabel(p, model),
-          keywords: [model],
-          favorite: directModelSettings(p, model)?.favorite,
-          provider: p.name,
-          pick: { id: p.id, model }
-        }))
+        options: p.models.map((model) => {
+          const settings = directModelSettings(p, model)
+          const capabilities =
+            settings &&
+            directCapabilityLabel(
+              directCapabilities(settings),
+              t('accounts.direct.images', 'Image input'),
+              t('accounts.direct.toolCalls', 'Tool calls')
+            )
+          return {
+            key: `${p.id}:${model}`,
+            label: directModelLabel(p, model),
+            keywords: capabilities ? [model, capabilities] : [model],
+            capabilities,
+            favorite: settings?.favorite,
+            provider: p.name,
+            pick: { id: p.id, model }
+          }
+        })
       }))
     ],
-    [profiles, fallback]
+    [profiles, fallback, t]
   )
   const rows = useMemo(() => {
     const filtered = filterSearchableSelectGroups(groups, query).flatMap((group) => group.options)
@@ -168,6 +182,14 @@ function DirectModelList({
                       <span className="ml-1 text-muted-foreground">{row.pick.model}</span>
                     )}
                   </span>
+                  {row.capabilities && (
+                    <span
+                      className="max-w-1/3 truncate text-muted-foreground"
+                      title={row.capabilities}
+                    >
+                      {row.capabilities}
+                    </span>
+                  )}
                   <span className="max-w-1/3 truncate text-muted-foreground" title={row.provider}>
                     {row.provider}
                   </span>

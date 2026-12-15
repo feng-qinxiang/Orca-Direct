@@ -63,8 +63,8 @@ export function buildContextualLocaleLowercaseIndex(original: string): LocaleLow
 }
 
 export function buildLocaleLowercaseIndex(text: string, trackOffsets = true): LocaleLowercaseIndex {
-  // ASCII has no contextual casing or multi-unit characters, so every offset stays identical.
-  if (!/[\u0080-\uffff]/.test(text)) {
+  // ASCII and BMP Han characters preserve each offset without contextual casing.
+  if (!/[^\p{ASCII}　-〿㐀-鿿]/u.test(text)) {
     return {
       text: text.toLocaleLowerCase(),
       originalStartByNormalizedOffset: null,

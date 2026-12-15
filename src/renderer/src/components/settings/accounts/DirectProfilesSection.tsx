@@ -116,7 +116,14 @@ export function DirectProfilesSection({
     setError('')
     try {
       const found = await api.models(data, queryTool)
-      setModels([...new Set([...data.models, ...found])].join('\n'))
+      const modelSettings = { ...data.modelSettings }
+      for (const { model, reported } of found) {
+        if (reported || modelSettings[model]?.reported) {
+          modelSettings[model] = { ...modelSettings[model], reported }
+        }
+      }
+      setDraft({ ...data, modelSettings })
+      setModels([...new Set([...data.models, ...found.map((item) => item.model)])].join('\n'))
     } catch (reason) {
       showError(reason)
     } finally {
@@ -181,7 +188,15 @@ export function DirectProfilesSection({
                 placeholder={t('accounts.direct.example', 'https://api.example.com/v1')}
                 autoComplete="off"
                 value={draft.baseUrl}
-                onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value, apiKey: undefined })}
+                onChange={(e) => {
+                  const modelSettings = { ...draft.modelSettings }
+                  for (const [id, settings] of Object.entries(modelSettings)) {
+                    if (settings.reported) {
+                      modelSettings[id] = { ...settings, reported: undefined }
+                    }
+                  }
+                  setDraft({ ...draft, modelSettings, baseUrl: e.target.value, apiKey: undefined })
+                }}
               />
             </div>
           </div>
@@ -247,7 +262,9 @@ export function DirectProfilesSection({
               'You can also enter IDs manually. Confirm that the provider supports the selected protocols.'
             )}
           </p>
-          {data.models.length > 0 && <DirectModelEditor draft={data} setDraft={setDraft} />}
+          {data.models.length > 0 && (
+            <DirectModelEditor draft={data} setDraft={setDraft} probe={api.probe} valid={valid} />
+          )}
           {confirm && (
             <p role="alert" className="text-sm text-destructive">
               {t(
@@ -291,13 +308,16 @@ export function DirectProfilesSection({
           {error}
         </p>
       )}
-      {state && state.profiles.length > 0 && !draft && (
-        <DirectModelRows
-          state={state}
-          disabled={busy}
-          select={(agent, selection) => void update(api.select(agent, selection))}
-        />
-      )}
+      {state &&
+        (state.profiles.length > 0 || Object.keys(state.tasks ?? {}).length > 0) &&
+        !draft && (
+          <DirectModelRows
+            state={state}
+            disabled={busy}
+            selectTask={(task, choice) => void update(api.selectTask(task, choice))}
+            select={(agent, selection) => void update(api.select(agent, selection))}
+          />
+        )}
     </SettingsGroup>
   )
 }

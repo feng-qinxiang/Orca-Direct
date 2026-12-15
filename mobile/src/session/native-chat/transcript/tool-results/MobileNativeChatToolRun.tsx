@@ -219,6 +219,7 @@ export function ToolRun({
       ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount }).interruptedCount
       : null
   ].filter((mark) => mark !== null)
+  const preview = live ? latestCallLabel : header.failedTool
   const type = toolType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
 
@@ -239,7 +240,11 @@ export function ToolRun({
         ) : null}
         <PulsingText
           pulsing={live}
-          style={[styles.headerSentence, type.row, live && styles.headerSentenceLive]}
+          style={[
+            styles.headerSentence,
+            type.row,
+            live && !marks.length && styles.headerSentenceLive
+          ]}
         >
           {sentence ?? fallbackLabel}
         </PulsingText>
@@ -248,9 +253,12 @@ export function ToolRun({
             {` · ${marks.join(', ')}`}
           </Text>
         ) : null}
-        {latestCallLabel && showsLatest ? (
-          <Text style={[styles.headerLatest, type.meta]} numberOfLines={1}>
-            {latestCallLabel}
+        {preview && (!live || showsLatest) ? (
+          <Text
+            style={[styles.headerLatest, !live && styles.headerFailed, type.meta]}
+            numberOfLines={1}
+          >
+            {preview}
           </Text>
         ) : null}
         <View style={open ? styles.caretOpen : undefined}>

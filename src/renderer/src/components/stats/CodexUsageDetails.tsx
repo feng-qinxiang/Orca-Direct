@@ -35,12 +35,9 @@ export function CodexUsageDetails({
           topLabel={t('auto.components.stats.CodexUsagePane.95d2d89285', 'Top model:')}
           topValue={summary?.topModel}
           rows={modelBreakdown.map((row) => ({
-            key: row.key,
-            label: row.label,
+            ...row,
             tokens: row.totalTokens,
-            sessions: row.sessions,
-            eventsOrTurns: row.events,
-            hasInferredPricing: row.hasInferredPricing
+            eventsOrTurns: row.events
           }))}
           eventsOrTurns="events"
         />
@@ -49,10 +46,8 @@ export function CodexUsageDetails({
           topLabel={t('auto.components.stats.CodexUsagePane.829ee743f2', 'Top project:')}
           topValue={summary?.topProject}
           rows={projectBreakdown.map((row) => ({
-            key: row.key,
-            label: row.label,
+            ...row,
             tokens: row.totalTokens,
-            sessions: row.sessions,
             eventsOrTurns: row.events
           }))}
           eventsOrTurns="events"

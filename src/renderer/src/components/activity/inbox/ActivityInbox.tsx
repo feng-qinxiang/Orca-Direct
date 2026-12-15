@@ -41,7 +41,7 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { filterActivityInboxEntries } from './activity-inbox-filters'
+import { useActivityInboxFilters } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -230,16 +230,12 @@ export default function ActivityInbox({
     setSearchQuery('')
     setUnreadsOnly(false)
   }, [setStatusFilter, setUnreadsOnly])
-  const shownEntries = useMemo(
-    () =>
-      filterActivityInboxEntries(orderedEntries, {
-        unreadsOnly,
-        keptWhileUnreadsOnly,
-        statusFilter,
-        searchQuery
-      }),
-    [orderedEntries, unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery]
-  )
+  const { statusEntries, shownEntries } = useActivityInboxFilters(orderedEntries, {
+    unreadsOnly,
+    keptWhileUnreadsOnly,
+    statusFilter,
+    searchQuery
+  })
 
   const [selection] = useState(createActivityInboxSelection)
   const pickableEntries = useMemo(
@@ -398,6 +394,7 @@ export default function ActivityInbox({
           pickedHasClearable={actions.hasClearable(pickedEntries)}
           unreadsOnly={unreadsOnly}
           onUnreadsOnlyChange={setUnreadsOnly}
+          statusEntries={statusEntries}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
           searchQuery={searchQuery}

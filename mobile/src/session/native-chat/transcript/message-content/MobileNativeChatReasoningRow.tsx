@@ -1,3 +1,4 @@
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading-place'
 import { useState } from 'react'
@@ -6,8 +7,7 @@ import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwn
 import { Brain, ChevronRight } from 'lucide-react-native'
 import {
   nativeChatReasoningDisclosureKey,
-  nativeChatReasoningHeadline,
-  nativeChatReasoningHeadlineText
+  nativeChatReasoningHeadline
 } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -67,8 +67,15 @@ export function MobileNativeChatReasoningRow({
   const expanded = onToggle ? transcriptExpanded : localExpanded
   const toggle = () =>
     onToggle ? onToggle(nativeChatReasoningDisclosureKey(message.id)) : setLocalExpanded(!expanded)
-  const headline = nativeChatReasoningHeadlineText(nativeChatReasoningHeadline(message, { live }))
-  const label = nativeChatReasoningHeadlineText({ kind: 'reasoning' })
+  const t = useMobileTranslation()
+  const thought = nativeChatReasoningHeadline(message, { live })
+  const label = t('chat.reasoning', 'Reasoning')
+  const headline =
+    thought.kind === 'thoughtFor'
+      ? t('chat.thoughtForDuration', 'Thought for {{duration}}', { duration: thought.duration })
+      : thought.kind === 'thought'
+        ? t('chat.thought', 'Thought')
+        : label
   const headlineType = chatRowType(fontScale)
   const glyphSize = scaledTranscriptGlyphSize(fontScale)
   return (

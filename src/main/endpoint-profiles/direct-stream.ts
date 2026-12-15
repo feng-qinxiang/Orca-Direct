@@ -5,13 +5,17 @@ import {
   readFetchResponseTextWithinLimit
 } from '../../shared/network/fetch-response-body'
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
 export function jsonObject(text: string): Record<string, unknown> {
   assertJsonTextStructureWithinLimits(text, API_RESPONSE_JSON_LIMITS)
   const value: unknown = JSON.parse(text)
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  if (!isObject(value)) {
     throw new Error('Expected JSON object.')
   }
-  return Object.fromEntries(Object.entries(value))
+  return value
 }
 
 async function* lines(body: ReadableStream<Uint8Array>) {

@@ -22,6 +22,7 @@ export type OpenCodeUsageSummary = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  hasUnpricedModels?: boolean
   topModel: string | null
   topProject: string | null
   hasAnyOpenCodeData: boolean
@@ -47,6 +48,7 @@ export type OpenCodeUsageBreakdownRow = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  hasUnpricedModels?: boolean
 }
 
 export type OpenCodeUsageSessionRow = {

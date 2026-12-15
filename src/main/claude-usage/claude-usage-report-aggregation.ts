@@ -1,3 +1,4 @@
+import { addUsageCost } from '../usage/rollups/usage-cost'
 import { highestUsageKey } from '../usage/rollups/highest-usage-key'
 import type {
   ClaudeUsageBreakdownKind,
@@ -9,7 +10,6 @@ import type {
 } from '../../shared/agent-usage/analytics/claude-usage-types'
 import type { ClaudeUsageDailyAggregate, ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
-import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
 import { getFilteredDaily, getFilteredSessions } from './claude-usage-scope-filters'
 
 /** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
@@ -20,20 +20,12 @@ export function priceClaudeDailyRows(
   estimatedCostUsd: number | null
   hasUnpricedModels: boolean
 } {
-  let estimatedCostUsd = 0
-  let hasAnyBillableCost = false
-  let hasUnpricedModels = false
+  const price = { estimatedCostUsd: null, hasUnpricedModels: false }
   for (const row of rows) {
     visit?.(row)
-    const cost = estimateCostUsd(row.model, row)
-    if (cost !== null) {
-      hasAnyBillableCost = true
-      estimatedCostUsd += cost
-    } else if (row.model !== null) {
-      hasUnpricedModels = true
-    }
+    addUsageCost(price, estimateCostUsd(row.model, row))
   }
-  return { estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null, hasUnpricedModels }
+  return price
 }
 
 export function buildSummary(
@@ -121,8 +113,6 @@ export function buildBreakdown(
   kind: ClaudeUsageBreakdownKind
 ): ClaudeUsageBreakdownRow[] {
   const rows = new Map<string, ClaudeUsageBreakdownRow>()
-  // Keep pricing-only token splits separate from renderer rows.
-  const billableByKey = new Map<string, ClaudeBillableTokens>()
   const filteredDaily = getFilteredDaily(state, scope, range)
   const filteredSessions = getFilteredSessions(state, scope, range)
 
@@ -145,7 +135,7 @@ export function buildBreakdown(
     existing.outputTokens += daily.outputTokens
     existing.cacheReadTokens += daily.cacheReadTokens
     existing.cacheWriteTokens += daily.cacheWriteTokens
-    billableByKey.set(key, addBillableTokens(billableByKey.get(key) ?? NO_TOKENS, daily))
+    addUsageCost(existing, estimateCostUsd(daily.model, daily))
     rows.set(key, existing)
   }
 
@@ -171,12 +161,6 @@ export function buildBreakdown(
       if (row) {
         row.sessions++
       }
-    }
-  }
-
-  for (const row of rows.values()) {
-    if (kind === 'model') {
-      row.estimatedCostUsd = estimateCostUsd(row.key, billableByKey.get(row.key) ?? NO_TOKENS)
     }
   }
 

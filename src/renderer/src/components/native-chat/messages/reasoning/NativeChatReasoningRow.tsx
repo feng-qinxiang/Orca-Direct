@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -48,8 +50,9 @@ export function NativeChatReasoningRow({
   const t = useTranslate()
   // Keyed like the live line, so a block opened while it streamed lands open, and windowing keeps it.
   const disclosureKey = nativeChatReasoningDisclosureKey(message.id)
-  const disclosure = useNativeChatDisclosure(disclosureKey, false)
+  const disclosure = useNativeChatDisclosure(disclosureKey, false, 'reasoning:')
   // Held outside the collapsible body, so collapsing and reopening a streaming thought resumes its reveal.
+  const scroll = useContext(NativeChatTranscriptScrollContext)
   const heldReveals = useNativeChatHeldReveals(disclosureKey)
   if (!markdown.trim()) {
     return null
@@ -62,7 +65,15 @@ export function NativeChatReasoningRow({
 
   return (
     <div className="min-w-0 text-sm text-chat-foreground-faint">
-      <Collapsible open={disclosure.open} onOpenChange={disclosure.setOpen}>
+      <Collapsible
+        open={disclosure.open}
+        onOpenChange={(next) => {
+          if (next && !turnIsWorking) {
+            scroll?.readerLeavesEnd()
+          }
+          disclosure.setOpen(next)
+        }}
+      >
         <CollapsibleTrigger asChild>
           <button
             type="button"

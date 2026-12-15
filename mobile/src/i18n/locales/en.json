@@ -3905,6 +3905,7 @@
       "acceptPromptSuggestion": "Accept suggestion"
     },
     "contextUsage": {
+      "remaining": "{{remaining}} tokens left in window",
       "title": "Context",
       "left": "{{percent}}% context left",
       "used": "{{percent}}% used",
@@ -4006,6 +4007,8 @@
     "direct": {
       "system": "System default",
       "child": "Subagent",
+      "images": "Image input",
+      "tools": "Tool calls",
       "main": "Provider model",
       "missing": "Unavailable · Choose again",
       "follow": "Follow main model",
@@ -4138,7 +4141,11 @@
       "forkFromResponse": "Fork from this response",
       "moreActions": "More actions"
     },
+    "reasoning": "Reasoning",
+    "thought": "Thought",
+    "thoughtForDuration": "Thought for {{duration}}",
     "messageActionsSheet": {
+      "read": "Reading view",
       "title": "Message",
       "copyMessage": "Copy message",
       "copyFailed": "Copy failed",

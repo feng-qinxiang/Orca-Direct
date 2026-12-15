@@ -1,3 +1,5 @@
+import { agentJournalToolCallLifecycle } from '../../agent-session/journal/agent-journal-tool-call-lifecycle'
+import { pairToolBlocks } from './native-chat-tool-pairs'
 import { nativeChatAskRunBlocks } from '../input/questions/native-chat-ask-row'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 import { describeLatestToolCall, selectActiveToolCall } from './native-chat-tool-activity'
@@ -20,6 +22,7 @@ export type NativeChatToolRunHeader = NativeChatToolRunOutcome & {
   callCount: number
   fallbackLabel: NativeChatToolRunFallbackLabel
   latestCallLabel: string | null
+  failedTool?: string
   iconName: NativeChatToolIconName | null
 }
 
@@ -45,8 +48,17 @@ export function nativeChatToolRunHeader(
   const callCount = countToolCalls(work)
   // Keep the latest call named between calls, even if it finished within one frame.
   const latestCall = live ? work.findLast(isToolCallBlock) : undefined
+  const outcome = nativeChatToolRunOutcome(work, { activeTurnIsWorking })
+  const failedTool =
+    outcome.failedCallCount === 1 && callCount > 1
+      ? pairToolBlocks(work).find(
+          ({ call, result }) =>
+            call && (agentJournalToolCallLifecycle(call) === 'failed' || result?.isError)
+        )?.call?.name
+      : undefined
   return {
-    ...nativeChatToolRunOutcome(work, { activeTurnIsWorking }),
+    ...outcome,
+    failedTool,
     asks,
     work,
     askIsActive,

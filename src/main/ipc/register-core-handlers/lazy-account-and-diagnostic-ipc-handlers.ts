@@ -102,6 +102,9 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
         'directProfiles:save',
         'directProfiles:remove',
         'directProfiles:select',
+        'directProfiles:selectTask',
+        'directProfiles:polish',
+        'directProfiles:probe',
         'directProfiles:models'
       ],
       async (ipc) => {
@@ -116,6 +119,36 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
         ipc.handle('directProfiles:select', (_, agent: unknown, selection: unknown) =>
           profiles.selectDirectModel(agent, selection)
         )
+        ipc.handle('directProfiles:selectTask', (_, task: unknown, choice: unknown) =>
+          profiles.selectDirectTask(task, choice)
+        )
+        for (const channel of ['directProfiles:probe', 'directProfiles:polish'] as const) {
+          const active = new Map<number, AbortController>()
+          ipc.handle(channel, async ({ sender }, data: unknown, tool: unknown, model: unknown) => {
+            const id = sender.id
+            active.get(id)?.abort()
+            if (data === null) {
+              return channel === 'directProfiles:polish' ? null : { status: 'cancelled', ms: 0 }
+            }
+            const controller = new AbortController()
+            const abort = () => controller.abort()
+            active.set(id, controller)
+            sender.once('destroyed', abort)
+            try {
+              if (channel === 'directProfiles:polish') {
+                const { polishDirectDraft } = await import('../../endpoint-profiles/direct-task')
+                return await polishDirectDraft(data, controller.signal)
+              }
+              const { probeDirectModel } = await import('../../endpoint-profiles/direct-probe')
+              return await probeDirectModel(data, tool, model, controller.signal)
+            } finally {
+              sender.removeListener('destroyed', abort)
+              if (active.get(id) === controller) {
+                active.delete(id)
+              }
+            }
+          })
+        }
         ipc.handle('directProfiles:models', (_, draft: unknown, agent: unknown) =>
           profiles.discoverDirectModels(draft, agent)
         )

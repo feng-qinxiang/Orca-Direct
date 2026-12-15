@@ -11,6 +11,7 @@ import {
   discoverDirectModels,
   saveDirectProfile,
   selectDirectModel,
+  selectDirectTask,
   getDirectLaunch,
   removeDirectProfile
 } from './direct-launch'
@@ -171,7 +172,20 @@ it('uses the selected protocol and rejects redirects before a second request', a
       res.writeHead(401).end()
       return
     }
-    res.end(JSON.stringify({ data: [{ id: 'org/model' }, { id: apiKey }, { id: 'org/model' }] }))
+    res.end(
+      JSON.stringify({
+        data: [
+          {
+            id: 'org/model',
+            context_length: 128000,
+            architecture: { input_modalities: ['text', 'image'] },
+            supports_tool_calling: false
+          },
+          { id: apiKey },
+          { id: 'org/model' }
+        ]
+      })
+    )
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -189,7 +203,7 @@ it('uses the selected protocol and rejects redirects before a second request', a
       models: []
     }
     expect(await discoverDirectModels({ ...draft, baseUrl: `${baseUrl}/v1` }, 'claude')).toEqual([
-      'org/model'
+      { model: 'org/model', reported: { context: 128000, images: true, tools: false } }
     ])
     await expect(
       discoverDirectModels({ ...draft, baseUrl: `${baseUrl}/redirect` }, 'codex')
@@ -444,6 +458,86 @@ it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
       ])
     } finally {
       lifetime.abort()
+      server.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
+  'pins auxiliary requests to the chosen route through rotation, cancellation and address changes',
+  async () => {
+    const { runGenerationRequest } = await import('../text-generation/agent-generation-request')
+    const { generateDirectTask, polishDirectDraft } = await import('./direct-task')
+    root = await mkdtemp(join(tmpdir(), 'orca-direct-tasks-'))
+    const seen: string[] = []
+    let key = randomUUID()
+    vi.mocked(credential).mockImplementation(async () => key)
+    const server = createServer(async (req, res) => {
+      await json(req)
+      seen.push(req.url ?? '')
+      res.end(
+        JSON.stringify({
+          content: [
+            { type: 'thinking', text: 'internal' },
+            { type: 'text', text: seen.length === 3 ? key : 'result' }
+          ]
+        })
+      )
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    try {
+      const address = server.address()
+      if (!address || typeof address === 'string') {
+        throw new Error('Missing port')
+      }
+      const signal = new AbortController().signal
+      const run = (
+        operation: 'commit-message' | 'conversation-name',
+        shouldExecute?: () => boolean
+      ) =>
+        runGenerationRequest({
+          operation,
+          target: { kind: 'local', cwd: root },
+          prompt: 'synthetic',
+          params: { agentId: 'claude', model: 'default' },
+          shouldExecute,
+          spawnAgent: () => {
+            throw new Error('Unexpected fallback')
+          }
+        })
+      const {
+        profiles: [p]
+      } = await saveDirectProfile({
+        baseUrl: `http://127.0.0.1:${address.port}`,
+        apiKey: key,
+        name: 'Test',
+        auth: 'api-key',
+        agents: ['claude'],
+        models: ['writer']
+      })
+      const choice = { id: p.id, model: 'writer', agent: 'claude' }
+      expect(await generateDirectTask('conversation-name', 'test', signal)).toBeNull()
+      await selectDirectTask('conversation-name', choice)
+      await selectDirectTask('polish', choice)
+      await selectDirectTask('commit-message', choice)
+      expect(await run('conversation-name')).toMatchObject({ success: true, rawOutput: 'result' })
+      expect(await run('commit-message', () => false)).toMatchObject({ canceled: true })
+      key = randomUUID()
+      const {
+        profiles: [rotated]
+      } = await saveDirectProfile({ ...p, apiKey: key })
+      expect(await run('commit-message')).toMatchObject({ success: true, rawOutput: 'result' })
+      expect(await polishDirectDraft({ text: 'draft', expected: choice }, signal)).toBeNull()
+      expect(
+        await polishDirectDraft({ text: 'draft', expected: { ...choice, id: rotated.id } }, signal)
+      ).toBeNull()
+      await saveDirectProfile({ ...rotated, baseUrl: `${rotated.baseUrl}/other`, apiKey: key })
+      expect(await run('conversation-name')).toMatchObject({ success: false })
+      expect(seen).toEqual(['/v1/messages', '/v1/messages', '/v1/messages'])
+    } finally {
+      server.closeAllConnections()
       server.close()
       await rm(root, { recursive: true, force: true })
     }

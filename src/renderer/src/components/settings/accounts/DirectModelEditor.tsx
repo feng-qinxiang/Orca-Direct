@@ -10,15 +10,21 @@ import {
   directModelSettings,
   directUsesChat,
   type DirectDraft,
+  type DirectProfilesApi,
   type DirectModelSettings
 } from '../../../../../shared/agent-accounts/direct-profiles'
+import { DirectModelCapabilities } from './DirectModelCapabilities'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
 export function DirectModelEditor({
   draft,
+  probe,
+  valid,
   setDraft
 }: {
   draft: DirectDraft
+  probe: DirectProfilesApi['probe']
+  valid: boolean
   setDraft: (draft: DirectDraft) => void
 }) {
   const t = useTranslate()
@@ -193,6 +199,14 @@ export function DirectModelEditor({
                 )}
               </>
             )}
+            <DirectModelCapabilities
+              draft={draft}
+              agents={agents}
+              model={model}
+              valid={valid}
+              patch={patch}
+              probe={probe}
+            />
           </div>
         </>
       ) : (

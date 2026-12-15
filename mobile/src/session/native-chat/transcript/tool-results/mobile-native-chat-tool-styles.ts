@@ -71,6 +71,10 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   headerMarks: {
     flexShrink: 0
   },
+  headerFailed: {
+    flexShrink: 0,
+    maxWidth: '30%'
+  },
   headerLatest: {
     flexShrink: 1,
     color: colors.textMuted

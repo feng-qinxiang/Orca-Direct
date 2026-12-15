@@ -17,6 +17,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
+import type { ActivityInboxEntry } from './activity-inbox-entries'
+import { ACTIVITY_INBOX_STATUS_FILTER_VALUES } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { BulkIconButton, PresetItem, StatusFilterItem } from './ActivityInboxToolbarParts'
 
 export type ActivityInboxBulkAction = 'read' | 'unread' | 'clear'
@@ -31,6 +33,7 @@ export function ActivityInboxToolbar({
   pickedHasClearable,
   unreadsOnly,
   onUnreadsOnlyChange,
+  statusEntries,
   statusFilter = 'all',
   onStatusFilterChange,
   searchQuery = '',
@@ -48,6 +51,7 @@ export function ActivityInboxToolbar({
   pickedHasClearable: boolean
   unreadsOnly: boolean
   onUnreadsOnlyChange: (on: boolean) => void
+  statusEntries?: readonly ActivityInboxEntry[]
   statusFilter?: ActivityInboxStatusFilter
   onStatusFilterChange?: (filter: ActivityInboxStatusFilter) => void
   searchQuery?: string
@@ -254,26 +258,20 @@ export function ActivityInboxToolbar({
                   </TooltipContent>
                 </Tooltip>
                 <DropdownMenuContent align="start" className="min-w-40">
-                  <StatusFilterItem
-                    label={t('activityInbox.statusAllFull', 'All statuses')}
-                    active={statusFilter === 'all'}
-                    onSelect={() => onStatusFilterChange('all')}
-                  />
-                  <StatusFilterItem
-                    label={statusLabels.attention}
-                    active={statusFilter === 'attention'}
-                    onSelect={() => onStatusFilterChange('attention')}
-                  />
-                  <StatusFilterItem
-                    label={statusLabels.done}
-                    active={statusFilter === 'done'}
-                    onSelect={() => onStatusFilterChange('done')}
-                  />
-                  <StatusFilterItem
-                    label={statusLabels.failed}
-                    active={statusFilter === 'failed'}
-                    onSelect={() => onStatusFilterChange('failed')}
-                  />
+                  {ACTIVITY_INBOX_STATUS_FILTER_VALUES.map((status) => (
+                    <StatusFilterItem
+                      key={status}
+                      label={
+                        status === 'all'
+                          ? t('activityInbox.statusAllFull', 'All statuses')
+                          : statusLabels[status]
+                      }
+                      entries={statusEntries}
+                      status={status}
+                      active={statusFilter === status}
+                      onSelect={() => onStatusFilterChange(status)}
+                    />
+                  ))}
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}

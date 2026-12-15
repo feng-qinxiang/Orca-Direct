@@ -387,6 +387,8 @@ export function NativeChatComposerField({
               )}
             >
               <NativeChatComposerActions
+                polishInput={disabled ? undefined : textareaRef}
+                composing={imeEnterGesture.isComposing}
                 editSession={editSession}
                 attachDisabled={attachDisabled}
                 dictationDisabled={dictationDisabled}

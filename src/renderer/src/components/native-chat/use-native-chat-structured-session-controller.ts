@@ -1,3 +1,4 @@
+import { useQueuedChatPane } from './queue/use-queued-chat-panes'
 import { useRef } from 'react'
 import type { useNativeChatProvisionalLaunch } from './host-access/use-native-chat-provisional-launch'
 import { useStructuredAgentSession } from './session/structured/use-structured-agent-session'
@@ -39,5 +40,6 @@ export function useNativeChatStructuredSessionController(
     transportEnabled: provisionalLaunch.transportEnabled,
     ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})
   })
+  useQueuedChatPane(paneKey, controller.queuedMessages.cards.length > 0)
   return { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller }
 }

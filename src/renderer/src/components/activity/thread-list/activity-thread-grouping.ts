@@ -13,7 +13,10 @@ import {
   agentTitle,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
-import { AGENT_LIST_STATUS_RANK } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import {
+  AGENT_LIST_STATUS_RANK,
+  agentListStatusNeedsYou
+} from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
 
@@ -72,6 +75,29 @@ export function buildActivityThreadGroups(
     return groups
   }
   return groups.sort((a, b) => activityStatusRank(a.threads[0]) - activityStatusRank(b.threads[0]))
+}
+
+export type LiveActivityTasks = { attention: AgentPaneThread[]; working: AgentPaneThread[] }
+
+/** Follow the visible group order, including tasks inside collapsed groups. Historical asks are not actionable. */
+export function liveActivityTasks(
+  groups: readonly Pick<ActivityThreadGroup, 'threads'>[]
+): LiveActivityTasks {
+  const tasks: LiveActivityTasks = { attention: [], working: [] }
+  for (const { threads } of groups) {
+    for (const thread of threads) {
+      if (!thread.currentAgentState) {
+        continue
+      }
+      const status = activityThreadStatusId(thread)
+      if (agentListStatusNeedsYou(status)) {
+        tasks.attention.push(thread)
+      } else if (status === 'working' || status === 'monitoring') {
+        tasks.working.push(thread)
+      }
+    }
+  }
+  return tasks
 }
 
 function buildThreadSearchText(thread: AgentPaneThread): string {

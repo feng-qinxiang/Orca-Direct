@@ -1,3 +1,4 @@
+import { addUsageCost } from '../usage/rollups/usage-cost'
 import { highestUsageKey } from '../usage/rollups/highest-usage-key'
 import type {
   CodexUsageBreakdownKind,
@@ -7,11 +8,7 @@ import type {
   CodexUsageScope,
   CodexUsageSummary
 } from '../../shared/agent-usage/analytics/codex-usage-types'
-import type {
-  CodexLongContextTokens,
-  CodexUsageDailyAggregate,
-  CodexUsagePersistedState
-} from './types'
+import type { CodexUsageDailyAggregate, CodexUsagePersistedState } from './types'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
 import {
   getFilteredDaily,
@@ -27,20 +24,12 @@ export function priceCodexDailyRows(
   estimatedCostUsd: number | null
   hasUnpricedModels: boolean
 } {
-  let estimatedCostUsd = 0
-  let hasAnyBillableCost = false
-  let hasUnpricedModels = false
+  const price = { estimatedCostUsd: null, hasUnpricedModels: false }
   for (const row of rows) {
     visit?.(row)
-    const cost = estimateCostUsd(row.model, row)
-    if (cost !== null) {
-      hasAnyBillableCost = true
-      estimatedCostUsd += cost
-    } else if (row.model !== null) {
-      hasUnpricedModels = true
-    }
+    addUsageCost(price, estimateCostUsd(row.model, row))
   }
-  return { estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null, hasUnpricedModels }
+  return price
 }
 
 export function buildSummary(
@@ -126,8 +115,6 @@ export function buildBreakdown(
   kind: CodexUsageBreakdownKind
 ): CodexUsageBreakdownRow[] {
   const rows = new Map<string, CodexUsageBreakdownRow>()
-  // Keep billing-only long-context counts out of renderer-facing rows.
-  const longContextByKey = new Map<string, CodexLongContextTokens>()
   const filteredDaily = getFilteredDaily(state, scope, range)
   if (filteredDaily.length === 0) {
     return []
@@ -157,16 +144,8 @@ export function buildBreakdown(
     existing.reasoningOutputTokens += daily.reasoningOutputTokens
     existing.totalTokens += daily.totalTokens
     existing.hasInferredPricing ||= daily.hasInferredPricing
+    addUsageCost(existing, estimateCostUsd(daily.model, daily))
     rows.set(key, existing)
-    const longContext = longContextByKey.get(key) ?? {
-      longContextInputTokens: 0,
-      longContextCachedInputTokens: 0,
-      longContextOutputTokens: 0
-    }
-    longContext.longContextInputTokens += daily.longContextInputTokens
-    longContext.longContextCachedInputTokens += daily.longContextCachedInputTokens
-    longContext.longContextOutputTokens += daily.longContextOutputTokens
-    longContextByKey.set(key, longContext)
   }
 
   for (const session of filteredSessions) {
@@ -198,12 +177,6 @@ export function buildBreakdown(
         row.sessions++
       }
     }
-  }
-
-  for (const row of rows.values()) {
-    const longContext = longContextByKey.get(row.key)
-    row.estimatedCostUsd =
-      kind === 'model' && longContext ? estimateCostUsd(row.key, { ...row, ...longContext }) : null
   }
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)

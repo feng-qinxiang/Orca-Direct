@@ -185,7 +185,11 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
         },
         ...fields
       },
-      timeoutMs
+      timeoutMs,
+      {
+        failWhenDisconnected:
+          method === 'agentSession.respondToApproval' || method === 'agentSession.respondToQuestion'
+      }
     )
     if (
       !result.ok &&

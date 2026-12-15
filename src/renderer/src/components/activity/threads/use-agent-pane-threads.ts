@@ -28,6 +28,8 @@ import {
 import {
   createActivityThreadSearchMatcher,
   buildActivityThreadGroups,
+  liveActivityTasks,
+  type LiveActivityTasks,
   isActivitySearchQueryTooLarge
 } from '../thread-list/activity-thread-grouping'
 import type {
@@ -94,6 +96,7 @@ export function useAgentPaneThreads(args: {
   /** Badge-coherent threads after child classification; ignore transient search/scope/read filters so Mark all read can clear the badge. */
   markAllReadThreads: AgentPaneThread[]
   visibleThreadGroups: ActivityThreadGroup[]
+  liveTasks: LiveActivityTasks
 } {
   const {
     query,
@@ -222,8 +225,14 @@ export function useAgentPaneThreads(args: {
     [visibleThreads, groupBy, badgeOnly]
   )
 
+  const liveTasks = useMemo(
+    () => liveActivityTasks(badgeOnly ? [{ threads: visibleThreads }] : visibleThreadGroups),
+    [badgeOnly, visibleThreads, visibleThreadGroups]
+  )
+
   return {
     storeData,
+    liveTasks,
     allThreads,
     selectedPaneKeyIsLive,
     effectiveSelectedPaneKey,
