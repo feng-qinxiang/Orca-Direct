@@ -15,7 +15,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      ORCA_LOCAL_BUILD_VERSION: 1.4.310-local.direct.9
+      ORCA_LOCAL_BUILD_VERSION: 1.4.310-local.direct.10
       ORCA_COMPUTER_MACOS_SIGN_IDENTITY: '-'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       NODE_OPTIONS: --max-old-space-size=6144
@@ -40,6 +40,10 @@ jobs:
       - name: Build Windows x64 installer
         if: runner.os == 'Windows'
         run: pnpm exec electron-builder --config config/direct-builder.cjs --win nsis --x64 --publish never
+      - name: Verify installer ignores relocated hosts and respects busy files
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./config/nsis/check-direct-installer.ps1
       - name: Build and sign Apple Silicon bundle
         if: runner.os == 'macOS'
         run: |
