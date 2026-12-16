@@ -123,8 +123,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         dynamicReachableIds.add(id)
       }
 
-      const reachableFor = (names: Iterable<string>): Set<string> =>
-        collectReachableModules(idsFor([...names]), getModuleInfo, true)
+      const reachableFor = (names: Iterable<string>, dynamic = true): Set<string> =>
+        collectReachableModules(idsFor([...names]), getModuleInfo, dynamic)
       const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
       const workerCoreIds = reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES)
       const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
@@ -141,6 +141,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       )
       const daemonIds = reachableFor(['daemon-entry'])
       const cliIds = reachableFor(CLI_ENTRY_SET)
+      const profileIndexIds = reachableFor(['orca-profiles/profile-index-store'], false)
       const unpackedWorkerIds = reachableFor(
         UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
       )
@@ -224,10 +225,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`)
         } else if (zodFreeWorkerIds.has(id) && (cliIds.has(id) || unpackedWorkerIds.has(id))) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-zodfree`)
-        } else if (zodLightWorkerIds.has(id) && daemonIds.has(id)) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`)
-        } else if (zodLightWorkerIds.has(id) && cliIds.has(id)) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-zod-light`)
+        } else if (zodLightWorkerIds.has(id) && (daemonIds.has(id) || cliIds.has(id))) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}shared-zod-light`)
         } else if (zodLightWorkerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
@@ -255,6 +254,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
                 ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
                 : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
           )
+        } else if (profileIndexIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}profile-index`)
         } else if (cliIds.has(id)) {
           chunkNameByModuleId.set(
             id,
