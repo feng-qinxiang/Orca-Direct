@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import { directEfforts } from './direct-profiles'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
