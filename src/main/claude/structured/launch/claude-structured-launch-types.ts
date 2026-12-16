@@ -1,3 +1,4 @@
+import type { TurnRoute } from '../../../native-chat/agent-session-timeline/direct-turn-metrics'
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -35,6 +36,7 @@ export type ClaudeStructuredLaunch = {
   account?: ClaudeStructuredInvocation['account']
   options: ClaudeStructuredSdkOptions
   directModel?: string
+  directMetrics?: TurnRoute
   cwd: string
   env?: Record<string, string>
   envToDelete?: readonly string[]

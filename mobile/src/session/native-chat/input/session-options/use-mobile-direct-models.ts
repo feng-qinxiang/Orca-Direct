@@ -3,8 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import {
   directChatPick,
+  directEffortLabel,
   directEfforts,
   type DirectAgent,
+  type DirectChatSelection,
   type DirectPhoneChat
 } from '../../../../../../src/shared/agent-accounts/direct-profiles'
 import type {
@@ -14,7 +16,6 @@ import type {
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { callAgentSession } from '../../agent-session/mobile-structured-agent-session-rpc'
-import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 
 export type DirectTarget = {
   client: RpcClient
@@ -175,7 +176,11 @@ export function useMobileDirectModels(
       home()
     }
   }
-  function select(descriptor: SessionOptionDescriptor, value: SessionOptionValue) {
+  function select(
+    descriptor: SessionOptionDescriptor,
+    value: SessionOptionValue,
+    params?: Pick<DirectChatSelection, 'context' | 'fast' | 'effort'>
+  ) {
     if (!chat || disabled || typeof value !== 'string') {
       return
     }
@@ -186,7 +191,7 @@ export function useMobileDirectModels(
       }
       const pick = directChatPick(chat.selected, chat.selected, false)
       if (pick.choice && chat.selected.effort !== effort) {
-        pick.choice.effort = effort
+        pick.choice = { ...chat.selected, effort }
         void save(pick)
       } else {
         home()
@@ -197,11 +202,14 @@ export function useMobileDirectModels(
     const index = value.indexOf(':')
     const picked =
       value === DEFAULT ? null : { id: value.slice(0, index), model: value.slice(index + 1) }
-    if (value === key(child ? chat.selected?.subagent : chat.selected)) {
+    if (!params && value === key(child ? chat.selected?.subagent : chat.selected)) {
       home()
       return
     }
     const pick = directChatPick(chat.selected, picked, child)
+    if (params && pick.choice && !child) {
+      pick.choice = { ...pick.choice, ...params }
+    }
     if (!pick.crossProvider) {
       void save(pick)
       return
@@ -217,7 +225,8 @@ export function useMobileDirectModels(
       title: targetProfile ? `${targetProfile.name} / ${pick.destination?.model}` : fallback
     })
   }
-  const effort = chat?.fixedEffort
+  const effort = chat?.selected?.effort ?? chat?.fixedEffort
+  const effortLabel = effort && effort !== 'follow' ? directEffortLabel(effort) : undefined
   const notice = failed
     ? t('chat.direct.retry', 'Could not verify the selection. Reopen to check the current model.')
     : locked && chat
@@ -225,20 +234,27 @@ export function useMobileDirectModels(
           'chat.direct.lock',
           'Finish the turn, resolve requests and clear the queue to switch providers.'
         )
-      : chat?.hideEffort
-        ? effort && effort !== 'follow'
+      : chat?.hideEffort && !chat.canSetEffort
+        ? effortLabel
           ? t('chat.direct.effort', 'Reasoning effort · {{level}}', {
-              level: mobileNativeChatSessionOptionSay(t)(effort)
+              level: effortLabel
             })
           : t('chat.direct.auto', 'Effort set by provider')
         : undefined
   return {
     controls,
+    chat,
     select,
     disabled,
     saving,
     notice,
-    hideEffort: chat?.hideEffort,
+    summary: chat?.selected && [controls[0]?.description, effortLabel].filter(Boolean).join(' · '),
+    hideEffort: chat?.hideEffort || controls.some((d) => d.id === EFFORT),
+    hideSpeed:
+      (target?.agent === 'dsh' && !!chat?.selected) ||
+      chat?.profiles
+        .find((p) => p.id === chat.selected?.id)
+        ?.models.find((m) => m.model === chat.selected?.model)?.canSetFast,
     selected: !!chat?.selected,
     confirmation:
       pending && pending.chat === chat && open

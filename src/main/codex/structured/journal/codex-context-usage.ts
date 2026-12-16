@@ -1,3 +1,4 @@
+import type { TurnRoute } from '../../../native-chat/agent-session-timeline/direct-turn-metrics'
 import { CodexTurnOutput } from './codex-turn-output'
 import {
   sameAgentSessionContextUsageFacts,
@@ -84,7 +85,10 @@ export class CodexContextUsageTracker {
   private livePublished = false
   private readonly output = new CodexTurnOutput()
 
-  constructor(private readonly sink: StructuredAgentSessionEventSink) {
+  constructor(
+    private readonly sink: StructuredAgentSessionEventSink,
+    private readonly turnRoute?: () => TurnRoute | undefined
+  ) {
     this.releaseFlush = sink.bindLiveText?.({
       read: () => [],
       has: () => this.throttle.hasPending,
@@ -137,7 +141,11 @@ export class CodexContextUsageTracker {
   }
 
   startOutput(threadId: string, turnId: string): void {
-    this.output.start(threadId, turnId)
+    this.output.start(threadId, turnId, this.turnRoute?.())
+  }
+
+  recordText(params: unknown, at: number): void {
+    this.output.recordText(params, at)
   }
 
   recordPrimary(primaryThreadId: string | null, input: CodexContextUsageRecordInput): void {
@@ -175,11 +183,11 @@ export class CodexContextUsageTracker {
       return null
     }
     const usage = this.forTurn(sessionId, turnId)
-    const outputTokens = this.output.forTurn(turnId)
+    const counts = this.output.forTurn(turnId)
     return {
       ...lifecycle,
       ...(usage ? { contextUsage: usage } : {}),
-      ...(outputTokens && lifecycle.outcome === 'success' ? { outputTokens } : {})
+      ...(counts && lifecycle.outcome === 'success' ? counts : {})
     }
   }
 

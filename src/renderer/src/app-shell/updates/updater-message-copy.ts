@@ -43,6 +43,10 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
       'updates.failure.restartToInstallFailedMac',
       UPDATER_FAILURE_COPY.restartToInstallFailedMac
     ),
+  directWorkBusy: () =>
+    translate('updates.failure.directWorkBusy', UPDATER_FAILURE_COPY.directWorkBusy),
+  directDownloadFailed: () =>
+    translate('updates.failure.directDownloadFailed', UPDATER_FAILURE_COPY.directDownloadFailed),
   installerStartFailed: () =>
     translate('updates.failure.installerStartFailed', UPDATER_FAILURE_COPY.installerStartFailed),
   runningInstancesCheckFailed: () =>

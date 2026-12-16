@@ -7,6 +7,9 @@ export const UPDATER_FAILURE_COPY = {
     'Orca could not save the current window before restarting. Try installing the update again.',
   restartToInstallFailedMac:
     'Could not restart to install the update. Quit and reopen Orca, then try again.',
+  directWorkBusy: 'A chat or terminal would be interrupted. Finish it, then retry the update.',
+  directDownloadFailed:
+    'Could not download, verify or stage the Direct update. Retry or use the Direct release page.',
   installerStartFailed: 'Could not start the update installer. Orca remains open.',
   runningInstancesCheckFailed:
     'Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.',

@@ -11,7 +11,10 @@ import {
 } from '@/app-shell/updates/update-check-click-options'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+import {
+  directVersion,
+  getReleaseNotesUrlForVersion
+} from '../../../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import { formatUpdateDelayDate } from './update-delay-copy'
 import type { UpdateStatusLine, UpdateStatusRowModel } from './update-status-row-model'
@@ -367,7 +370,11 @@ function UpdateStatusAction({
     case 'download':
       return (
         <Button type="button" size="sm" onClick={onDownload}>
-          {t('settings.about.action.update', 'Update')}
+          {model.line.kind !== 'available'
+            ? t('settings.about.action.retry', 'Retry')
+            : directVersion(model.line.version)
+              ? t('settings.general.about.directInstall', 'Update and restart')
+              : t('settings.about.action.update', 'Update')}
         </Button>
       )
     case 'restart':

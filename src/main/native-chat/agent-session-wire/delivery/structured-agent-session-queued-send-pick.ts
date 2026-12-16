@@ -1,3 +1,4 @@
+import { refuseDirectTarget } from '../operations/structured-agent-session-target-selection'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -110,6 +111,12 @@ export async function queuedSendPickRefusal(
   row: QueuedMessageRow,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
 ): Promise<AgentSessionWireRefusal | null> {
+  if (row.targetSelection?.direct !== undefined) {
+    const refusal = await refuseDirectTarget(context.deps, sessionId, row.targetSelection)
+    if (refusal) {
+      return refusal
+    }
+  }
   const deviceRefusal = callerReadsAgentRefusal(caller, row)
   if (deviceRefusal) {
     return deviceRefusal

@@ -24,6 +24,10 @@ export function withRequiredAcpModel(
   requested: AgentSessionExecutionOptions | undefined
 ): AgentSessionExecutionOptions | undefined {
   if (session.options.directModel) {
+    // Direct DSH controls reasoning at the proxy, even for queued turns saved on another model.
+    if (session.spec.agent === 'dsh') {
+      return { interactionMode: requested?.interactionMode, model: session.options.directModel }
+    }
     return { ...requested, model: session.options.directModel }
   }
   if (!session.spec.dialect.requiresModelWrite || session.turns?.steerCancel.is('recycling')) {

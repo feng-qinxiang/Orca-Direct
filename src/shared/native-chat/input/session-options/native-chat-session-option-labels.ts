@@ -1,3 +1,4 @@
+import { directEffortLabel } from '../../../agent-accounts/direct-profiles'
 import {
   isDefaultServiceTier,
   type SessionOptionDescriptor,
@@ -127,6 +128,13 @@ export function nativeChatSessionChoiceLabel(
     return say('persistent')
   }
   const id = levelId(LEVEL_IDS, choice.value)
+  if (optionId === 'effort' && id) {
+    return id === 'off'
+      ? 'Disable'
+      : id === 'xhigh' || id === 'none'
+        ? directEffortLabel(id)
+        : sayNativeChatSessionOptionEnglish(id)
+  }
   return id ? say(id) : choice.label
 }
 
@@ -135,6 +143,9 @@ export function nativeChatSessionChoiceShortLabel(
   say: NativeChatSessionOptionSay,
   optionId?: string
 ): string {
+  if (optionId === 'effort' && levelId(LEVEL_IDS, choice.value)) {
+    return nativeChatSessionChoiceLabel(choice, say, optionId)
+  }
   if (choice.shortLabel) {
     return choice.shortLabel
   }

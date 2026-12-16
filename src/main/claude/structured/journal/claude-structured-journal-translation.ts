@@ -63,6 +63,7 @@ export function createClaudeJournalTranslator(
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
     onOpen: (opened) => {
+      opened.route = deps.turnRoute?.()
       context.markActivity()
       toolOrigins.rememberTurn(opened)
     },

@@ -132,6 +132,7 @@ export async function commitProviderSwitchOnRecord(
   record: AgentSessionRecord,
   target: {
     provider: StructuredAgentId
+    direct?: AgentSessionRecord['directSelection']
     accountHome: AgentSessionAccountHome
     options?: Record<string, string>
     permissionMode?: string
@@ -170,6 +171,7 @@ export async function commitProviderSwitchOnRecord(
     kind: 'commit-provider-switch',
     commit: {
       provider: target.provider,
+      direct: target.direct,
       accountHome: target.accountHome,
       options: target.options,
       permissionMode: target.permissionMode,

@@ -8,6 +8,8 @@ export const getDirectSearchEntries = createLocalizedCatalog((): SettingsSearchE
     targetSectionId: 'accounts-direct',
     title: translate('accounts.direct.title', 'Custom providers and models'),
     keywords: [
+      translate('directManager.upstreams', 'Upstreams'),
+      translate('directManager.localConfig', 'Local configuration'),
       ...translateSearchKeyword(
         'accounts.direct.keywords',
         'API provider model endpoint cc-switch auxiliary prompt polish commit title'

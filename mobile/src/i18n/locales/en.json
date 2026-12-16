@@ -4005,6 +4005,17 @@
       "closed": "Not sent before Orca closed"
     },
     "direct": {
+      "fast": "Fast",
+      "start": "Start a new {{agent}} session",
+      "keep": "The current chat stays open. Its messages will not be copied.",
+      "starred": "Favorites",
+      "emptyStars": "No matching favorites",
+      "edit": "Configure {{model}}",
+      "window": "Context window",
+      "customChoice": "Custom…",
+      "custom": "Custom token count (1–{{max}})",
+      "invalid": "Enter a whole number from 1 to {{max}}.",
+      "use": "Apply to this chat",
       "modelDefault": "Model default",
       "system": "System default",
       "child": "Subagent",

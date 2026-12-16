@@ -158,6 +158,9 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
   const runs: QueueBatchRun<TCard>[] = []
   let activeAgent = currentAgent
   for (const card of cards) {
+    if (!picksApply && card.targetSelection?.direct !== undefined) {
+      return { block: 'settings' }
+    }
     if (card.holdReason !== null) {
       return { block: 'held' }
     }
@@ -191,6 +194,7 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
     const inheritsSwitchedRun = picksApply && !target && cardAgent !== currentAgent
     if (
       (!inheritsSwitchedRun && !structuralValuesEqual(last.options, cardOptions)) ||
+      !structuralValuesEqual(last.targetSelection?.direct, target?.direct) ||
       (picksApply &&
         target?.permissionMode !== undefined &&
         last.targetSelection?.permissionMode !== target.permissionMode)

@@ -1,5 +1,4 @@
 import { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
-import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
@@ -7,6 +6,7 @@ import { createCodexJournalTranslator } from '../journal/codex-structured-journa
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type {
+  CodexSession,
   CodexAcquisitionAttempt,
   CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
@@ -18,6 +18,8 @@ import {
 export function createCodexSessionJournalTranslator(input: {
   sink: StructuredAgentSessionEventSink | undefined
   account: () => AgentSessionAccountKind | undefined
+  attempt: CodexAcquisitionAttempt
+  sessions: Map<string, CodexSession>
   localClock: boolean
   sessionId: string
   acquisitionId: string
@@ -25,15 +27,28 @@ export function createCodexSessionJournalTranslator(input: {
   primaryThreadId: () => string | null
   dispatchEchoes: CodexDispatchEchoes
   subagentExecutions: CodexSubagentExecutions
-  prompts: CodexAcquisitionAttempt['window']['prompts']
-  /** The acquisition's app-server once it opens, for the apps its MCP tool calls render. */
-  connection: () => CodexAppServerConnection | null | undefined
 }): CodexJournalTranslator | null {
-  const { sink, account, sessionId, acquisitionId, deps, dispatchEchoes, prompts } = input
+  const { sink, account, sessionId, acquisitionId, deps, dispatchEchoes, sessions, attempt } = input
+  const acquisition = attempt.window
+  const { prompts } = acquisition
   return sink
     ? createCodexJournalTranslator({
         sink,
         account,
+        turnRoute: () => {
+          const route = attempt.directMetrics
+          const session = sessions.get(sessionId)
+          if (!session || session.connection !== acquisition.connection) {
+            return route
+          }
+          return {
+            ...route,
+            model:
+              route?.model ?? session.appliedTurnOptions?.model ?? session.reportedOptions.model,
+            effort:
+              route?.effort ?? session.appliedTurnOptions?.effort ?? session.reportedOptions.effort
+          }
+        },
         localClock: input.localClock,
         sessionId,
         acquisitionId,
@@ -44,7 +59,7 @@ export function createCodexSessionJournalTranslator(input: {
         dispatchTurnOpener: (threadId, turnId) => dispatchEchoes.turnOpener(threadId, turnId),
         subagentExecutions: input.subagentExecutions,
         mcpApps: new CodexMcpAppCapture(() => {
-          const connection = input.connection()
+          const connection = acquisition.connection
           return connection && !connection.closed
             ? (method, params, options) => connection.request(method, params, options)
             : null

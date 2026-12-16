@@ -9,6 +9,7 @@ import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-com
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { chatBinding } from '../../../../../shared/agent-accounts/direct-binding-schema'
 
 export type NativeChatComposerDraftImage = {
   id: string
@@ -159,9 +160,15 @@ function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection
     return undefined
   }
   const options = parseStringRecord(value.options)
+  const parsed = value.direct == null ? undefined : chatBinding.safeParse(value.direct)
+  if (parsed && !parsed.success) {
+    return undefined
+  }
+  const direct = value.direct === null ? null : parsed?.data
   return {
     agent: value.agent,
     ...(options ? { options } : {}),
+    ...(direct !== undefined ? { direct } : {}),
     ...(typeof value.permissionMode === 'string' ? { permissionMode: value.permissionMode } : {}),
     ...(typeof value.modelLabel === 'string' ? { modelLabel: value.modelLabel } : {}),
     ...(typeof value.pickedFromAgent === 'string' ? { pickedFromAgent: value.pickedFromAgent } : {})

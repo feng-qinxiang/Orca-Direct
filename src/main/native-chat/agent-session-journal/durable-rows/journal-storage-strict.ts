@@ -48,6 +48,7 @@ function buildStrictStorage(schema: z.core.$ZodType): z.ZodType {
   }
   if (
     schema instanceof z.ZodString ||
+    schema instanceof z.ZodUUID ||
     schema instanceof z.ZodNumber ||
     schema instanceof z.ZodBoolean ||
     schema instanceof z.ZodLiteral ||

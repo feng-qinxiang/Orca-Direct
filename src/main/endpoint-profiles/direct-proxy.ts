@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import {
-  directModelSettings,
-  type DirectProfile
-} from '../../shared/agent-accounts/direct-profiles'
+import type { DirectProfile } from '../../shared/agent-accounts/direct-profiles'
+import { applyDirectOptions } from './direct-request-options'
 import { API_RESPONSE_MAX_BYTES } from '../../shared/network/fetch-response-body'
 import { anthropicReply, anthropicRequest } from './anthropic-bridge'
 import { responsesReply, responsesRequest } from './responses-bridge'
@@ -26,21 +24,49 @@ async function readBody(req: IncomingMessage) {
   return jsonObject(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
 }
 
-async function* directMessages(response: Response, stream: boolean, key: string) {
+async function* chatReply(response: Response, stream: boolean, key: string) {
+  let finished = false
   for await (const event of directChunks(response, stream, key)) {
-    if (!stream && event.type === 'message') {
+    if (!Array.isArray(event.choices)) {
+      throw new Error('Unexpected chat response.')
+    }
+    if (!stream) {
       yield JSON.stringify(event)
       return
     }
-    if (!stream || typeof event.type !== 'string' || !/^[a-z_]+$/.test(event.type)) {
-      throw new Error('Unexpected Messages response.')
+    finished ||= event.choices.some((choice) => typeof choice?.finish_reason === 'string')
+    yield `data: ${JSON.stringify(event)}\n\n`
+  }
+  if (!finished) {
+    throw new Error('Incomplete chat response.')
+  }
+  yield 'data: [DONE]\n\n'
+}
+
+async function* nativeReply(response: Response, stream: boolean, key: string, claude: boolean) {
+  for await (const event of directChunks(response, stream, key)) {
+    if (!stream && (claude ? event.type === 'message' : event.object === 'response')) {
+      yield JSON.stringify(event)
+      return
     }
-    yield `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
-    if (event.type === 'message_stop') {
+    const type = event.type
+    if (
+      !stream ||
+      typeof type !== 'string' ||
+      !(claude ? /^[a-z_]+$/ : /^response\.[a-z0-9_.]+$/).test(type)
+    ) {
+      throw new Error('Unexpected model response.')
+    }
+    yield `event: ${type}\ndata: ${JSON.stringify(event)}\n\n`
+    if (
+      claude
+        ? type === 'message_stop'
+        : ['response.completed', 'response.failed', 'response.incomplete'].includes(type)
+    ) {
       return
     }
   }
-  throw new Error('Incomplete Messages response.')
+  throw new Error('Incomplete model response.')
 }
 
 function fail(res: ServerResponse, status: number) {
@@ -61,13 +87,19 @@ function fail(res: ServerResponse, status: number) {
   )
 }
 
-export async function openDirectProxy(tool: 'claude' | 'codex', main: Endpoint, child?: Endpoint) {
+export async function openDirectProxy(
+  tool: 'claude' | 'codex' | 'dsh',
+  main: Endpoint,
+  child?: Endpoint,
+  fast?: boolean
+) {
   const lifetime = directLifetime.getStore()
   if (!lifetime || lifetime.listening || lifetime.signal.aborted) {
     throw new Error('Missing live model proxy owner.')
   }
   const claude = tool === 'claude'
-  const path = claude ? '/v1/messages' : '/v1/responses'
+  const dsh = tool === 'dsh'
+  const path = dsh ? '/v1/chat/completions' : claude ? '/v1/messages' : '/v1/responses'
   const request = claude ? anthropicRequest : responsesRequest
   const reply = claude ? anthropicReply : responsesReply
   const apiKey = randomUUID()
@@ -103,42 +135,27 @@ export async function openDirectProxy(tool: 'claude' | 'codex', main: Endpoint, 
         return fail(res, 400)
       }
       const stream = body.stream === true
-      const convert = route.chatCompletions
+      const convert = !dsh && route.chatCompletions
       const payload: Record<string, unknown> = convert
         ? request(body, route.model)
         : { ...body, model: route.model }
-      const effort = convert && directModelSettings(route, route.model)?.effort
-      if (effort === 'follow' && claude) {
-        const config = body.output_config
-        if (
-          config &&
-          typeof config === 'object' &&
-          'effort' in config &&
-          (config.effort === 'low' ||
-            config.effort === 'medium' ||
-            config.effort === 'high' ||
-            config.effort === 'xhigh')
-        ) {
-          payload.reasoning_effort = config.effort
-        }
-      } else if (effort && effort !== 'follow') {
-        payload.reasoning_effort = effort
-      }
+      applyDirectOptions(tool, route, route.model, payload, body, route === main ? fast : undefined)
       const headers = new Headers({
         'content-type': 'application/json',
         accept: stream ? 'text/event-stream' : 'application/json'
       })
-      if (!convert) {
+      if (claude && !convert) {
         headers.set('anthropic-version', '2023-06-01')
       }
-      if (!convert && route.auth === 'api-key') {
+      if (claude && !convert && route.auth === 'api-key') {
         headers.set('x-api-key', route.apiKey)
       } else {
         headers.set('authorization', `Bearer ${route.apiKey}`)
       }
       status = 502
       const response = await fetch(
-        route.baseUrl + (convert ? '/chat/completions' : '/v1/messages'),
+        route.baseUrl +
+          (convert || dsh ? '/chat/completions' : claude ? '/v1/messages' : '/responses'),
         {
           method: 'POST',
           headers,
@@ -151,9 +168,11 @@ export async function openDirectProxy(tool: 'claude' | 'codex', main: Endpoint, 
         await response.body?.cancel()
         return fail(res, response.status >= 400 ? response.status : 502)
       }
-      const output = convert
-        ? reply(directChunks(response, stream, route.apiKey), model, stream)
-        : directMessages(response, stream, route.apiKey)
+      const output = dsh
+        ? chatReply(response, stream, route.apiKey)
+        : convert
+          ? reply(directChunks(response, stream, route.apiKey), model, stream)
+          : nativeReply(response, stream, route.apiKey, claude)
       res.setHeader('content-type', stream ? 'text/event-stream' : 'application/json')
       res.setHeader('cache-control', 'no-store')
       for await (const part of output) {

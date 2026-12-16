@@ -70,8 +70,37 @@ it('persists only the main loop result output for a completed Claude turn', () =
   }
   send({ ...result, parent_tool_use_id: 'worker', usage: { output_tokens: 450 } }, NOW - 3000)
   expect(turnOf()?.state).toBe('running')
-  send({ ...result, usage: { input_tokens: 1500, output_tokens: 86 } }, NOW)
-  expect(turnOf()).toMatchObject({ state: 'completed', outputTokens: 86 })
+  const event = {
+    type: 'content_block_delta',
+    index: 0,
+    delta: { type: 'text_delta', text: 'done' }
+  }
+  send({ type: 'stream_event', uuid: 'worker', parent_tool_use_id: 'worker', event }, NOW - 2700)
+  send({ type: 'stream_event', uuid: 'root', event }, NOW - 1700)
+  send(
+    {
+      ...result,
+      duration_api_ms: 750,
+      usage: {
+        input_tokens: 1500,
+        output_tokens: 86,
+        cache_creation_input_tokens: 12,
+        cache_read_input_tokens: 20
+      }
+    },
+    NOW
+  )
+  expect(turnOf()).toMatchObject({
+    state: 'completed',
+    outputTokens: 86,
+    metrics: {
+      inputTokens: 1532,
+      cachedTokens: 20,
+      cacheWriteTokens: 12,
+      apiMs: 750,
+      firstTextAt: NOW - 1700
+    }
+  })
 })
 
 // An error Claude reports for the turn; not an abort, so the Stop rule decides how it reads.

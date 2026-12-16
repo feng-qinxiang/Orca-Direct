@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
+import { dshDirectConfig } from '../dsh/dsh-direct-launch'
 import { createServer } from 'node:http'
 import { json } from 'node:stream/consumers'
 import { expect, it } from 'vitest'
@@ -66,6 +68,40 @@ async function station(chatCompletions: boolean) {
   }
   return { endpoint: { ...profile, apiKey, model: 'shared' }, seen, server }
 }
+
+it('keeps DSH credentials and upstream address out of launch files and authorizes only its model', async () => {
+  const { endpoint, server, seen } = await station(true)
+  const lifetime = new DirectLifetime()
+  try {
+    const proxy = await directLifetime.run(lifetime, () => openDirectProxy('dsh', endpoint))
+    const launch = await directLifetime.run(lifetime, () =>
+      dshDirectConfig({ ...endpoint, ...proxy }, true, randomUUID())
+    )
+    const patch = await readFile(launch.path, 'utf8')
+    const exposed = patch + JSON.stringify(launch)
+    expect([endpoint.baseUrl, endpoint.apiKey].some((value) => exposed.includes(value))).toBe(false)
+    expect(patch.includes(proxy.apiKey)).toBe(false)
+    const config = JSON.parse(patch)[0].config.providers[`orca-${endpoint.id}`]
+    expect(config.baseURL).toBe(proxy.baseUrl)
+    expect(config.apiKeyEnv).toBe('ORCA_DSH_DIRECT_API_KEY')
+    const send = (model: string) =>
+      fetch(`${proxy.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${launch.env.ORCA_DSH_DIRECT_API_KEY}` },
+        body: JSON.stringify({ model, stream: true, messages: [] })
+      })
+    expect((await send('other')).status).toBe(400)
+    const text = await (await send('shared')).text()
+    expect(text).toContain('你好')
+    expect(text).toContain('data: [DONE]')
+    expect(seen).toEqual(['/v1/chat/completions'])
+    lifetime.abort()
+    await expect(send('shared')).rejects.toThrow()
+  } finally {
+    lifetime.abort()
+    server.close()
+  }
+})
 
 it('isolates same-name models and credentials, streams both protocols and retires only the stopped launch', async () => {
   const main = await station(false)

@@ -27,10 +27,7 @@ import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButt
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
-import {
-  formatContextTokenCount,
-  type NativeChatContextUsageSummary
-} from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
+import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
@@ -126,7 +123,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const choice = useContext(DirectPolishModel)
-  const capacity = useContext(DirectChatModel)?.context
+  const direct = useContext(DirectChatModel)
   const request = window.api?.directProfiles?.polish
   const polish =
     choice && request && polishInput && composing && !editSession && !isDictating
@@ -137,6 +134,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
     snapshot: sessionOptionsSnapshot,
+    picker: !!direct && !harnessSwitch?.pendingSwitch && !harnessSwitch?.queuedSwitch,
     focusComposer
   })
   // Like Enter, a typed draft sends while the agent works; Esc still stops.
@@ -258,18 +256,6 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         ]
       : []),
     ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
-    {
-      id: 'permissions',
-      priority: 5,
-      content: (
-        <NativeChatComposerPermissionPicker
-          surface={sessionOptionsSurface}
-          snapshot={sessionOptionsSnapshot}
-          {...(agent ? { agent } : {})}
-          switchAgent={harnessSwitch?.pendingSwitch?.agent}
-        />
-      )
-    },
     ...(mode
       ? [
           {
@@ -282,6 +268,19 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           }
         ]
       : []),
+    {
+      id: 'permissions',
+      priority: 5,
+      content: (
+        <NativeChatComposerPermissionPicker
+          appearance={direct ? 'compact' : 'icon'}
+          surface={sessionOptionsSurface}
+          snapshot={sessionOptionsSnapshot}
+          {...(agent ? { agent } : {})}
+          switchAgent={harnessSwitch?.pendingSwitch?.agent}
+        />
+      )
+    },
     ...(onExitGoalMode
       ? [
           {
@@ -298,9 +297,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             )
           }
         ]
-      : [])
-  ]
-  const right: NativeChatComposerControl[] = [
+      : []),
     {
       id: 'model',
       content: (
@@ -313,27 +310,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           focusComposer={focusComposer}
         />
       )
-    },
-    ...(contextUsage || capacity
-      ? [
-          {
-            id: 'context',
-            content: contextUsage ? (
-              <NativeChatContextUsageRing usage={contextUsage} />
-            ) : (
-              <span
-                className="inline-flex h-7 items-center text-xs tabular-nums text-muted-foreground"
-                title={t(
-                  'accounts.direct.configuredWindow',
-                  'Configured context window. Usage has not been reported yet.'
-                )}
-              >
-                {t('components.native-chat.contextUsage.title', 'Context')}{' '}
-                {formatContextTokenCount(capacity ?? 0)}
-              </span>
-            )
-          }
-        ]
+    }
+  ]
+  const right: NativeChatComposerControl[] = [
+    ...(contextUsage
+      ? [{ id: 'context', content: <NativeChatContextUsageRing usage={contextUsage} /> }]
       : []),
     { id: 'dictation', priority: 2, content: dictation },
     ...(draftNotSaved

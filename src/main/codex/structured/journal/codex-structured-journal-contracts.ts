@@ -1,3 +1,4 @@
+import type { TurnRoute } from '../../../native-chat/agent-session-timeline/direct-turn-metrics'
 import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -32,6 +33,7 @@ export type CodexActiveJournalItem = {
 
 export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
+  turnRoute?: () => TurnRoute | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean
   sink: StructuredAgentSessionEventSink

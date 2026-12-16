@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { credential } from './keychain'
 import { z } from 'zod'
 import {
   directModelAllowed,
+  directModelSettings,
   directUsesChat,
   type DirectModelInfo,
   type DirectAgent,
   type DirectProfile,
   type DirectState
 } from '../../shared/agent-accounts/direct-profiles'
+import { directOptions } from '../../shared/agent-accounts/direct-options'
 import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
 import {
@@ -41,12 +44,15 @@ export function parseDraft(data: unknown) {
   return draft
 }
 
-export async function saveDirectProfile(data: unknown): Promise<DirectState> {
+export async function saveDirectProfile(data: unknown, expected?: unknown): Promise<DirectState> {
   const { id, apiKey, ...fields } = parseDraft(data)
   return updateDirectProfiles((current) => {
     const previous = current.profiles.find((p) => p.id === id)
     if (id && !previous) {
       throw new Error('Provider no longer available.')
+    }
+    if (expected !== undefined && !isDeepStrictEqual(previous, expected)) {
+      throw new Error('Provider changed. Reopen the provider before saving.')
     }
     if (current.profiles.some((p) => p.id !== id && p.name === fields.name)) {
       throw new Error('Provider name already in use.')
@@ -61,7 +67,7 @@ export async function saveDirectProfile(data: unknown): Promise<DirectState> {
         continue
       }
       if (
-        !directModelAllowed(next, agent.parse(name), selection.model) ||
+        !directModelAllowed({ ...next, disabled: false }, agent.parse(name), selection.model) ||
         !next.models.includes(selection.model)
       ) {
         throw new Error('Switch the active model before removing it.')
@@ -70,7 +76,10 @@ export async function saveDirectProfile(data: unknown): Promise<DirectState> {
     }
     // A changed address leaves chats pinned to an unavailable route until the user picks again.
     if (previous && previous.baseUrl === next.baseUrl && previous.id !== next.id) {
-      for (const selected of Object.values(current.tasks ?? {})) {
+      for (const selected of [
+        ...Object.values(current.tasks ?? {}),
+        ...Object.values(current.recent ?? {})
+      ]) {
         if (selected?.id === previous.id) {
           selected.id = next.id
         }
@@ -96,6 +105,7 @@ export function selectDirectModel(tool: unknown, value: unknown): Promise<Direct
   const name = agent.parse(tool)
   const selected = bindingSchema.nullable().parse(value)
   return updateDirectProfiles((current) => {
+    delete current.recent?.[name]
     if (!selected) {
       delete current.bindings[name]
       return
@@ -132,6 +142,11 @@ export function removeDirectProfile(value: unknown): Promise<DirectState> {
   const id = z.uuid().parse(value)
   return updateDirectProfiles((current) => {
     current.profiles = current.profiles.filter((p) => p.id !== id)
+    for (const name of Object.keys(current.recent ?? {}).map((k) => agent.parse(k))) {
+      if (current.recent?.[name]?.id === id) {
+        delete current.recent[name]
+      }
+    }
     for (const name of Object.keys(current.bindings).map((k) => agent.parse(k))) {
       if (current.bindings[name]?.id === id) {
         delete current.bindings[name]
@@ -226,7 +241,8 @@ export async function getDirectLaunch(tool: DirectAgent) {
 export async function resolveDirectLaunch(
   p: (DirectProfile & { model: string }) | undefined,
   tool: DirectAgent,
-  subagent?: DirectProfile & { model: string }
+  subagent?: DirectProfile & { model: string },
+  fast?: boolean
 ) {
   if (!p) {
     return undefined
@@ -236,11 +252,18 @@ export async function resolveDirectLaunch(
     return { ...profile, baseUrl, apiKey: existingKey ?? (await credential(profile, 'read')) }
   }
   const main = await endpoint(p)
-  if ((tool === 'claude' || tool === 'codex') && (p.chatCompletions || subagent)) {
+  const override =
+    fast !== undefined ||
+    directModelSettings(p, p.model)?.maxOutput ||
+    directOptions(p, tool, p.model).effort
+  if (
+    tool === 'dsh' ||
+    ((tool === 'claude' || tool === 'codex') && (p.chatCompletions || subagent || override))
+  ) {
     const { openDirectProxy } = await import('./direct-proxy')
     const child =
       subagent && (await endpoint(subagent, subagent.id === p.id ? main.apiKey : undefined))
-    return { ...p, ...(await openDirectProxy(tool, main, child)) }
+    return { ...p, ...(await openDirectProxy(tool, main, child, fast)) }
   }
   return main
 }

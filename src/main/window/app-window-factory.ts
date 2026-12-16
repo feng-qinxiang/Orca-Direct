@@ -9,6 +9,7 @@ import {
   showWindowWithoutStealingFocus
 } from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
+import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
@@ -196,6 +197,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   } else {
     applyAsyncWindowIcon(window, settings?.appIcon)
     installMainWindowWebviewSecurity(window)
+    installNativeUnloadCoordinator(window)
     if (pumpHiddenFrames) {
       stopHiddenWindowFramePumpOnShow(window)
     }

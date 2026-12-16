@@ -5,6 +5,8 @@ import {
   nativeChatRowContentMetrics,
   nativeChatRowHeightWithControls
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import type {
   NativeChatMessageSlot,
   NativeChatTranscriptSlot
@@ -30,9 +32,9 @@ function slotHoldsControls(
  *  `endsResponse` and `continuesTurn` are known. */
 export function chargeNativeChatResponseControls(
   drawn: readonly NativeChatTranscriptSlot[],
-  typography?: NativeChatRowTypography
+  { typography, turnStatuses, botAnswers }: NativeChatTranscriptSlotsInput
 ): void {
-  for (const slot of drawn) {
+  for (const [index, slot] of drawn.entries()) {
     if (
       slot.kind === 'message' &&
       slot.drawsMessage &&
@@ -40,6 +42,26 @@ export function chargeNativeChatResponseControls(
       slotHoldsControls(slot, typography)
     ) {
       slot.estimatedHeight = nativeChatRowHeightWithControls(slot.estimatedHeight, typography)
+      // A simple prompt/answer pair already shows elapsed time below its answer. Keep
+      // the header when it carries a disclosure, a bot identity or an unsuccessful outcome.
+      const prompt = drawn[index - 1]
+      if (
+        !botAnswers &&
+        slot.endsResponse &&
+        slot.turnKey &&
+        prompt?.kind === 'message' &&
+        prompt.message.role === 'user' &&
+        prompt.turnKey === slot.turnKey &&
+        prompt.drawsMessage &&
+        !prompt.turnFolds &&
+        prompt.status?.workedSeconds != null &&
+        (!prompt.status.verdict || prompt.status.verdict === 'success') &&
+        turnStatuses.responseTurns?.get(slot.turnKey)?.response?.state === 'completed'
+      ) {
+        prompt.status = undefined
+        prompt.statusAbove = false
+        prompt.estimatedHeight = nativeChatMessageSlotHeight(prompt.message, prompt, typography)
+      }
     }
   }
 }

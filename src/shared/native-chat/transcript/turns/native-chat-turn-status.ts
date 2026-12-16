@@ -1,3 +1,4 @@
+import type { AgentJournalTurnLifecycle } from '../../../agent-session/journal/agent-session-journal-types'
 // Shared turn status/copy for desktop translations and direct mobile rendering; platforms own their clocks.
 
 import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
@@ -251,6 +252,7 @@ export function reduceNativeChatTurnTiming(
 /** A turn duration the execution host recorded, which outranks anything this
  *  platform observed locally. */
 export type NativeChatSettledTurn = {
+  response?: AgentJournalTurnLifecycle
   startedAt: number
   workedSeconds: number
   verdict?: AgentTurnOutcome

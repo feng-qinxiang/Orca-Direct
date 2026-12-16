@@ -1,3 +1,4 @@
+import { hostTestOperationId } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -8,6 +9,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { credential } from './keychain'
 import {
+  listDirectProfiles,
   discoverDirectModels,
   saveDirectProfile,
   selectDirectModel,
@@ -23,9 +25,13 @@ import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../shared/agent-
 import { directChat } from './direct-chat'
 import { getSessionDirectLaunch, saveChatSelection } from './direct-session-bindings'
 import { directLifetime, DirectLifetime } from './direct-lifetime'
-import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { planDirectTerminal } from './agent-launch'
+import { withCodexDirectProvider } from './codex'
 
 let root: string
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
@@ -37,6 +43,97 @@ vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   })
 }))
 vi.mock('./keychain', () => ({ credential: vi.fn() }))
+
+it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
+  'keeps a staged site across restart and commits only the chosen route on handover',
+  async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-direct-switch-'))
+    const sessionId = randomUUID()
+    const rig = await createQueuedMessageTestRig({
+      sessionId,
+      agent: 'claude',
+      restartable: true,
+      probeOwner: async () => ({ outcome: 'pid-absent' }),
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => ({
+          variable: 'CODEX_HOME',
+          path: join(root, 'codex')
+        })
+      }
+    })
+    setStructuredAgentSessionHost(rig.host)
+    const apiKey = randomUUID()
+    vi.mocked(credential).mockResolvedValue(apiKey)
+    try {
+      await rig.store.showSessionTabs([sessionId])
+      const model = 'shared'
+      for (const name of ['one', 'two']) {
+        await saveDirectProfile({
+          name,
+          baseUrl: `https://${name}.invalid`,
+          agents: ['codex'],
+          models: [model],
+          auth: 'bearer',
+          apiKey,
+          modelSettings: { shared: { context: 400000 } }
+        })
+      }
+      const {
+        profiles: [one, two]
+      } = await listDirectProfiles()
+      await selectDirectModel('codex', { id: one.id, model })
+      const direct = { id: two.id, model, context: 200000 }
+      const pick = { agent: 'codex', options: { model }, direct }
+      const stage = (targetSelection: typeof pick | null) =>
+        rig.host.mutations.setTargetSelection(QUEUED_RIG_CALLER, {
+          envelope: {
+            ...rig.envelope(
+              { targetSelection },
+              'agentSession.setTargetSelection',
+              hostTestOperationId()
+            ),
+            expectedRuntimeFence: rig.store.getConversation(sessionId)!.currentFence
+          },
+          targetSelection
+        })
+      const first = await rig.workingSend()
+      await rig.settleAccepted(first, 'first')
+      expect(await stage(pick)).toMatchObject({ ok: true })
+      expect(await stage(null)).toMatchObject({ ok: true })
+      expect(await getSessionDirectLaunch('codex', sessionId, true)).toBeUndefined()
+      expect((await listDirectProfiles()).recent?.codex).toBeUndefined()
+      expect(await stage({ ...pick, direct: { ...direct, context: 500000 } })).toMatchObject({
+        ok: false
+      })
+      expect(await stage(pick)).toMatchObject({ ok: true })
+      await rig.crashRestartHostFromDisk()
+      setStructuredAgentSessionHost(rig.host)
+      expect(rig.store.getRecord(sessionId)?.stagedTargetSelection).toEqual(pick)
+      const sent = rig.send('switch', undefined, {
+        targetSelection: pick,
+        fence: rig.store.getConversation(sessionId)!.currentFence
+      })
+      expect(await sent.result).toMatchObject({ ok: true })
+      await vi.waitFor(() => expect(rig.store.getRecord(sessionId)?.provider).toBe('codex'))
+      await vi.waitFor(() =>
+        expect(rig.store.getRecord(sessionId)?.directSelection).toBeUndefined()
+      )
+      expect((await directChat(sessionId, 'codex'))?.selected).toEqual(direct)
+      expect(await getSessionDirectLaunch('codex', sessionId, true)).toMatchObject({
+        id: two.id,
+        model,
+        modelSettings: { shared: { context: 200000 } }
+      })
+      expect((await listDirectProfiles()).bindings.codex).toEqual({ id: one.id, model })
+      expect((await listDirectProfiles()).recent?.codex).toEqual({ id: two.id, model })
+    } finally {
+      setStructuredAgentSessionHost(null)
+      await rig.dispose()
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
 
 it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
   'keeps keys out of metadata and commands, and isolates tool selections through key rotation',
@@ -478,6 +575,137 @@ it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
       ])
     } finally {
       lifetimes.forEach((lifetime) => lifetime.abort())
+      server.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
+  'pins Codex request limits and tier to one chat and rejects stale or unsupported overrides',
+  async () => {
+    root = await mkdtemp(join(tmpdir(), 'orca-direct-options-'))
+    const key = randomUUID()
+    vi.mocked(credential).mockResolvedValue(key)
+    const received: unknown[] = []
+    const server = createServer(async (req, res) => {
+      if (req.headers.authorization !== `Bearer ${key}` || req.headers['x-api-key']) {
+        res.writeHead(401).end()
+        return
+      }
+      received.push([req.url, await json(req)])
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.end(
+        req.url === '/v1/responses'
+          ? 'data: {"type":"response.completed","response":{"status":"completed"}}\n\n'
+          : 'data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+      )
+    })
+    try {
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      const address = server.address()
+      if (!address || typeof address === 'string') {
+        throw new Error('Missing loopback port')
+      }
+      const settings = {
+        efforts: ['low', 'xhigh'],
+        fast: true,
+        maxOutput: 512,
+        context: 500000,
+        reported: { context: 300000 }
+      }
+      const {
+        profiles: [{ id }]
+      } = await saveDirectProfile({
+        name: 'Station',
+        baseUrl: `http://127.0.0.1:${address.port}/v1`,
+        agents: ['codex'],
+        auth: 'api-key',
+        apiKey: key,
+        models: ['native', 'converted'],
+        modelSettings: { native: settings, converted: { ...settings, chatCompletions: true } }
+      })
+      const session = randomUUID()
+      const initial = { id, model: 'native', context: 200000, effort: 'xhigh' as const, fast: true }
+      await saveChatSelection('codex', session, true, null, initial)
+      async function send(model: string) {
+        const lifetime = new DirectLifetime()
+        try {
+          const launch = await directLifetime.run(lifetime, () =>
+            withCodexDirectProvider(
+              {
+                command: 'codex',
+                args: ['app-server'],
+                cwd: '/',
+                codexHome: null,
+                resumeThreadId: 'thread'
+              },
+              { executionHostId: 'local', wslDistro: null },
+              session
+            )
+          )
+          expect(launch.args).toContain('model_context_window=200000')
+          const base = launch.args
+            .find((arg) => arg.startsWith('model_providers.orca_direct='))
+            ?.match(/base_url=['"](http:\/\/127\.0\.0\.1:\d+\/v1)['"]/)?.[1]
+          if (!base) {
+            throw new Error('Missing loopback route')
+          }
+          const response = await fetch(`${base}/responses`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${launch.env?.ORCA_CODEX_DIRECT_API_KEY}` },
+            body: JSON.stringify({
+              model,
+              input: 'hello',
+              stream: true,
+              reasoning: { effort: 'low', summary: 'auto' },
+              max_output_tokens: 2048
+            })
+          })
+          expect(await response.text()).toContain('event: response.completed')
+        } finally {
+          lifetime.abort()
+        }
+      }
+      await send('native')
+      for (const stale of [{ fast: false }, { context: 100000 }]) {
+        await expect(
+          saveChatSelection('codex', session, true, { ...initial, ...stale }, null)
+        ).rejects.toThrow('changed')
+      }
+      for (const invalid of [{ context: 400000 }, { effort: 'max' as const }]) {
+        await expect(
+          saveChatSelection('codex', session, true, initial, { ...initial, ...invalid })
+        ).rejects.toThrow('Unsupported')
+      }
+      await saveChatSelection('codex', session, true, initial, {
+        ...initial,
+        model: 'converted',
+        fast: false
+      })
+      await send('converted')
+      expect(received).toMatchObject([
+        [
+          '/v1/responses',
+          {
+            model: 'native',
+            service_tier: 'priority',
+            reasoning: { effort: 'xhigh', summary: 'auto' },
+            max_output_tokens: 512
+          }
+        ],
+        [
+          '/v1/chat/completions',
+          {
+            model: 'converted',
+            service_tier: 'default',
+            reasoning_effort: 'xhigh',
+            max_completion_tokens: 512
+          }
+        ]
+      ])
+    } finally {
       server.close()
       await rm(root, { recursive: true, force: true })
     }

@@ -15,7 +15,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      ORCA_LOCAL_BUILD_VERSION: 1.4.310-local.direct.10
+      DIRECT_UPDATE_PUBLIC_KEY: ${{ vars.DIRECT_UPDATE_PUBLIC_KEY }}
+      ORCA_LOCAL_BUILD_VERSION: 1.4.310-local.direct.11
       ORCA_COMPUTER_MACOS_SIGN_IDENTITY: '-'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       NODE_OPTIONS: --max-old-space-size=6144
@@ -34,6 +35,20 @@ jobs:
       - run: pnpm -C mobile install --frozen-lockfile
       - name: Test provider routing and protocol conversion
         run: pnpm test src/main/endpoint-profiles/ src/main/updater/releases/direct-release.test.ts --maxWorkers=2
+      - name: Check pairing and workspace compatibility with earlier releases
+        if: runner.os == 'macOS'
+        env:
+          ORCA_CROSS_VERSION_BASELINE_REF: 35aa63f35e79b2c9ca5dcf3e9b6520050af00398
+        run: |
+          git fetch --no-tags --depth=1 origin "$ORCA_CROSS_VERSION_BASELINE_REF"
+          git fetch --no-tags --depth=1 https://github.com/StablyAI/Orca.git \
+            refs/tags/v1.4.199:refs/tags/v1.4.199 refs/tags/v1.4.304:refs/tags/v1.4.304
+          test "$(git rev-parse 'v1.4.199^{commit}')" = 28957d6004dd191b6f0baff493a9fd3d37405d9d
+          test "$(git rev-parse 'v1.4.304^{commit}')" = 4bc25c26e6925c18d440acee96522eb1917e4468
+          pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/ --maxWorkers=2
+      - name: Require release verification key
+        shell: bash
+        run: test -n "$DIRECT_UPDATE_PUBLIC_KEY"
       - run: pnpm run build:desktop
       - run: pnpm run build:native
       - run: pnpm run ensure:electron-runtime
@@ -48,8 +63,13 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           test "$(uname -m)" = arm64
+          mkdir -p dist
+          swiftc -O -target arm64-apple-macos13.4 config/direct-update-macos.swift -o dist/direct-update
+          codesign --force --sign - dist/direct-update
           pnpm exec electron-builder --config config/direct-builder.cjs --mac dir --arm64 --publish never
           app='dist/mac-arm64/Orca Direct.app'
+          test -x "$app/Contents/Resources/bin/direct-update"
+          codesign --verify --strict "$app/Contents/Resources/bin/direct-update"
           for framework in "$app"/Contents/Frameworks/*.framework; do
             codesign --force --sign - "$framework"
           done

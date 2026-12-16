@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { AppState } from '@/store/types'
+import { directVersion } from '../../../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 
 export type PillState = Pick<
@@ -101,7 +102,9 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
 
   const actLabel =
     ak === 'update'
-      ? t('agentCliUpdate.update', 'Update')
+      ? directVersion(appVer)
+        ? t('settings.general.about.directInstall', 'Update and restart')
+        : t('agentCliUpdate.update', 'Update')
       : ak === 'restart'
         ? t('sidebarPill.restart', 'Restart')
         : t('common.retry', 'Retry')

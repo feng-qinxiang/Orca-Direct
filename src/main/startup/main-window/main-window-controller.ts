@@ -58,6 +58,7 @@ import {
 } from '../../window/activation/foreground-activation-policy'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
+import { directVersion } from '../../../shared/updater/release-channel'
 import { argvRequestsBackgroundOpen } from '../../../shared/app-lifecycle/launch/background-open-argv'
 
 const TRAY_CREATE_FALLBACK_MS = 12_000
@@ -187,6 +188,19 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       recordDurableCrashBreadcrumb(`renderer_recovery_reload_${status}`, outcome)
     }
   })
+  if (
+    process.platform === 'win32' &&
+    app.isPackaged &&
+    !state.isServeMode &&
+    directVersion(app.getVersion())
+  ) {
+    // Direct setup requests a normal app quit, including when the main window is in the tray.
+    window.hookWindowMessage(0x8d11, (target) => {
+      if (target.readUInt32LE(0) === process.pid && !state.isQuitting) {
+        app.quit()
+      }
+    })
+  }
   recordCrashBreadcrumb('main_window_created')
   logStartupMilestone('window-created')
   const createTray = createSystemTrayDeferred(window, () => logStartupMilestone('tray-created'))

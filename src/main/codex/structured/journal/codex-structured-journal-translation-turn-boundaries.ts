@@ -245,13 +245,9 @@ export class CodexJournalTurnBoundaries {
       reuse: this.deps.commands.settlementReuse(event.threadId, turnId)
     })
     if (admission.accepted) {
-      if (turnLifecycle) {
-        this.recentTurns.remember(
-          event.threadId,
-          { ...turnLifecycle, outputTokens: settledTurnLifecycle?.outputTokens },
-          requestOrigin,
-          latestDispatchSequence
-        )
+      if (settledTurnLifecycle) {
+        const { contextUsage: _contextUsage, ...recent } = settledTurnLifecycle
+        this.recentTurns.remember(event.threadId, recent, requestOrigin, latestDispatchSequence)
       }
       this.deps.contextUsage?.turnSettledForScope(
         event.sessionId,

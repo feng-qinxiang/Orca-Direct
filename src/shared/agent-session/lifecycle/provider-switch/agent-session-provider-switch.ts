@@ -1,3 +1,4 @@
+import { structuralValuesEqualIgnoringUndefined } from '../../../collections/structural-value-equality'
 import type { AgentSessionAccountHome } from '../accounts/agent-session-account-home'
 import { isAgentSessionProviderSwitchReleased } from './agent-session-provider-switch-release'
 import { isAgentSessionAccountHome } from '../accounts/agent-session-account-home'
@@ -12,6 +13,8 @@ import {
   type AgentSessionProviderContextBoundary
 } from '../../conversation-context/agent-session-provider-context'
 import type { StructuredAgentSessionTargetSelection } from '../../requests/structured-agent-session-send-mutation'
+import { directAgentIds } from '../../../agent-accounts/direct-profiles'
+import { chatBinding } from '../../../agent-accounts/direct-binding-schema'
 
 export const AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION = 'harness-switched' as const
 
@@ -55,6 +58,7 @@ export type AgentSessionProviderSwitchFields = {
   providerSwitchDivider?: AgentSessionHarnessSwitchRow
   /** Passive next-turn agent pick staged from the composer; inherited by non-composer wakes. */
   stagedTargetSelection?: StructuredAgentSessionTargetSelection
+  directSelection?: StructuredAgentSessionTargetSelection['direct']
 }
 
 /** Each committed switch owns one divider row, named by its fence, so repair is idempotent. */
@@ -157,7 +161,10 @@ export function isStructuredAgentSessionTargetSelection(
     (value.permissionMode === undefined ||
       (typeof value.permissionMode === 'string' &&
         value.permissionMode.length > 0 &&
-        value.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE))
+        value.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
+    (value.direct === undefined ||
+      (directAgentIds.some((id) => id === value.agent) &&
+        (value.direct === null || chatBinding.safeParse(value.direct).success)))
   )
 }
 
@@ -169,6 +176,9 @@ export function structuredTargetSelectionsEqual(
     return true
   }
   if (!a || !b || a.agent !== b.agent || a.permissionMode !== b.permissionMode) {
+    return false
+  }
+  if (!structuralValuesEqualIgnoringUndefined(a.direct, b.direct)) {
     return false
   }
   const aEntries = a.options ? Object.entries(a.options) : []
@@ -183,6 +193,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
   providerHandoff?: unknown
   providerSwitchedAtFence?: unknown
   providerSwitchDivider?: unknown
+  directSelection?: unknown
   stagedTargetSelection?: unknown
 }): boolean {
   return (
@@ -194,6 +205,9 @@ export function hasValidOptionalProviderSwitchFields(record: {
       (typeof record.providerSwitchedAtFence === 'number' &&
         Number.isSafeInteger(record.providerSwitchedAtFence) &&
         record.providerSwitchedAtFence > 0)) &&
+    (record.directSelection === undefined ||
+      record.directSelection === null ||
+      chatBinding.safeParse(record.directSelection).success) &&
     (record.stagedTargetSelection === undefined ||
       isStructuredAgentSessionTargetSelection(record.stagedTargetSelection))
   )

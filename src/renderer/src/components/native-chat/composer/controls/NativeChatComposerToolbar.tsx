@@ -66,8 +66,11 @@ export function NativeChatComposerToolbar({
       )
     }
     let next: Layout = { compact: false, hidden: [], terminal: false }
-    // Probe the same mounted controls before paint; hidden controls retain their natural measure.
-    for (const compact of open ? [true] : [false, true]) {
+    // Keep route and effort visible longer than the token breakdown and secondary labels.
+    for (const stage of open ? [3] : [0, 1, 2, 3]) {
+      const compact = stage === 3
+      bar.dataset.shortUsage = String(stage >= 1)
+      bar.dataset.shortModes = String(stage >= 2)
       bar.dataset.compact = String(compact)
       for (const node of nodes) {
         widths.set(node.dataset.composerControl!, node.getBoundingClientRect().width)
@@ -182,7 +185,7 @@ export function NativeChatComposerToolbar({
       ref={root}
       data-compact={layout.compact}
       data-terminal={layout.terminal}
-      className="group/toolbar flex w-full items-center justify-between gap-2 text-chat-foreground-faint data-[terminal=true]:flex-wrap data-[terminal=true]:justify-end data-[terminal=true]:[&_[data-composer-primary-label]]:hidden data-[terminal=true]:[&_[data-composer-primary-icon]]:block data-[terminal=false]:[&_[data-composer-primary-icon]]:hidden data-[compact=true]:[&_[data-composer-label]]:invisible data-[compact=true]:[&_[data-composer-label]]:absolute data-[compact=true]:[&_[data-composer-label]]:w-max data-[compact=true]:[&_[data-composer-compact-icon]]:block data-[compact=false]:[&_[data-composer-compact-icon]]:hidden"
+      className="group/toolbar flex w-full items-center justify-between gap-1.5 text-chat-foreground-faint data-[short-usage=true]:[&_[data-composer-control=context]_[data-composer-label]]:hidden data-[short-modes=true]:[&_[data-composer-control=plan]_[data-composer-label]]:hidden data-[short-modes=true]:[&_[data-composer-control=permissions]_[data-composer-label]]:hidden data-[terminal=true]:flex-wrap data-[terminal=true]:justify-end data-[terminal=true]:[&_[data-composer-primary-label]]:hidden data-[terminal=true]:[&_[data-composer-primary-icon]]:block data-[terminal=false]:[&_[data-composer-primary-icon]]:hidden data-[compact=true]:[&_[data-composer-label]]:invisible data-[compact=true]:[&_[data-composer-label]]:absolute data-[compact=true]:[&_[data-composer-label]]:w-max data-[compact=true]:[&_[data-composer-compact-icon]]:block data-[compact=false]:[&_[data-composer-compact-icon]]:hidden"
     >
       <div className="flex shrink-0 items-center gap-0.5 group-data-[terminal=true]/toolbar:contents">
         {left.map(renderControl)}
@@ -234,7 +237,7 @@ export function NativeChatComposerToolbar({
           </PopoverContent>
         </Popover>
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-1.5 group-data-[terminal=true]/toolbar:contents">
+      <div className="ml-auto flex shrink-0 items-center gap-1 group-data-[terminal=true]/toolbar:contents">
         {right.map(renderControl)}
         <div ref={primaryRef} className="inline-flex shrink-0">
           {primary}

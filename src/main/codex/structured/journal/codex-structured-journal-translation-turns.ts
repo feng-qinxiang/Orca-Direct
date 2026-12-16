@@ -1,3 +1,4 @@
+import type { AgentTurnMetrics } from '../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalAnsweredTurnIdentity,
@@ -148,6 +149,7 @@ export function publishCodexTurnLifecycle(input: {
   completedAt?: number
   durationMs?: number
   outputTokens?: number
+  metrics?: AgentTurnMetrics
   /** A kept agent's replay: a start never reopens a turn the journal already holds ended. */
   neverReopen?: true
 }): StructuredAgentSessionSinkAdmission {
@@ -164,7 +166,8 @@ export function publishCodexTurnLifecycle(input: {
     ...(input.requestedAt !== undefined ? { requestedAt: input.requestedAt } : {}),
     ...(input.completedAt !== undefined ? { completedAt: input.completedAt } : {}),
     ...(input.durationMs !== undefined ? { durationMs: input.durationMs } : {}),
-    outputTokens: input.outputTokens
+    outputTokens: input.outputTokens,
+    ...(input.metrics ? { metrics: input.metrics } : {})
   })
   // Anchor live counters to the host's turn-start receipt.
   const appendOptions = {

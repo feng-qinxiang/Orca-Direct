@@ -1,3 +1,8 @@
+import {
+  turnMetrics,
+  tokenCount,
+  type TurnRoute
+} from '../../../native-chat/agent-session-timeline/direct-turn-metrics'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
@@ -20,6 +25,8 @@ export type ClaudeCurrentTurn = {
   originTurnItemId?: string
   command?: ClaudeCommandTurn
   partialUsage?: true
+  route?: TurnRoute
+  firstTextAt?: number
 }
 
 export function claudeCurrentTurnIdentity(turn: ClaudeCurrentTurn): AgentJournalItemIdentity {
@@ -34,6 +41,7 @@ export type ClaudeTurnEnd = {
   /** SDK-measured duration, available only on result frames. */
   durationMs?: number
   outputTokens?: number
+  usage?: Parameters<typeof turnMetrics>[1]
 }
 
 /** Failed results complete normally; cancellation or a deferred Stop verdict interrupts the turn. */
@@ -45,12 +53,30 @@ export function claudeTurnEndForResult(
   const outcome = claudeResultOutcome(message, leftToStop)
   const durationMs = message.duration_ms
   // Streaming result.usage is per main-loop turn. Assistant frames carry placeholders.
-  const outputTokens = asRecord(message.usage)?.output_tokens
+  const usage = asRecord(message.usage)
+  const input = tokenCount(usage?.input_tokens)
+  const cachedTokens = tokenCount(usage?.cache_read_input_tokens)
+  const cacheWriteTokens = tokenCount(usage?.cache_creation_input_tokens)
+  const outputTokens = tokenCount(usage?.output_tokens)
+  const inputTokens =
+    input !== undefined && cachedTokens !== undefined && cacheWriteTokens !== undefined
+      ? tokenCount(input + cachedTokens + cacheWriteTokens)
+      : undefined
   return {
     state: outcome === undefined || outcome === 'cancellation' ? 'interrupted' : 'completed',
     completedAt,
     ...(outcome !== undefined ? { outcome } : {}),
-    ...(outcome === 'success' && typeof outputTokens === 'number' ? { outputTokens } : {}),
+    ...(outcome === 'success'
+      ? {
+          outputTokens,
+          usage: {
+            inputTokens,
+            cachedTokens,
+            cacheWriteTokens,
+            apiMs: tokenCount(message.duration_api_ms)
+          }
+        }
+      : {}),
     ...(typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0
       ? { durationMs }
       : {})
@@ -98,6 +124,9 @@ export function claudeTurnLifecycleItem(
             completedAt: end.completedAt,
             durationMs: end.durationMs,
             outputTokens: turn.partialUsage ? undefined : end.outputTokens,
+            ...(end.usage && !turn.partialUsage
+              ? { metrics: turnMetrics(turn.route, end.usage, end.outputTokens, turn.firstTextAt) }
+              : {}),
             startedAt,
             ...requested,
             userItemId,

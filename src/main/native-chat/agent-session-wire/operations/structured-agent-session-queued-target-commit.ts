@@ -1,22 +1,13 @@
-import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  agentSessionFailureFact,
-  type AgentSessionAgentSwitchFailureCause
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionAgentSwitchFailureCause } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  restoreJournalSqlFailure,
-  type JournalWriterSettled
-} from '../../agent-session-journal/journal-sql-failure'
 import { resettleOpenStructuredAgentSessionConversation } from '../host/structured-agent-session-conversation-open'
-import { clearMatchingStagedTargetOnSwitchFailure } from './structured-agent-session-target-selection'
+import { failSwitch } from './structured-agent-session-target-selection'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
   commitProviderSwitchOnRecord,
@@ -27,7 +18,6 @@ import {
 } from './structured-agent-session-provider-switch-commit'
 import {
   filterSupportedSwitchOptions,
-  providerDisplayName,
   queuedPickApprovalRefusal,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
@@ -77,48 +67,6 @@ export async function resolveQueuedStructuredAgentSessionTarget(
   } catch (error) {
     throw new QueuedSwitchFailure(switchLookupFailureCause(error))
   }
-}
-
-async function failSwitch(
-  ctx: ProviderSwitchHostContext,
-  sessionId: string,
-  session: StructuredAgentSessionHostSession,
-  record: AgentSessionRecord,
-  submission: AgentJournalSubmission,
-  toAgent: StructuredAgentId,
-  cause?: AgentSessionAgentSwitchFailureCause
-): Promise<'continue'> {
-  await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
-  const fence = record.lease.runtimeFence
-  const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
-  const words = agentSessionFailureWords(
-    agentSessionFailureFact('agentSwitchFailed', {
-      ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
-      neverReachedAgent: true
-    }),
-    { agentName, surface: 'rejection' }
-  )
-  if (submission.queuedMessageId !== undefined) {
-    await session.journal.resolveDispatch({
-      clientMessageId: submission.clientMessageId,
-      fence,
-      state: 'rejected',
-      ...words
-    })
-    return 'continue'
-  }
-  const select = { only: { clientMessageId: submission.clientMessageId, fence: submission.fence } }
-  const commit = await session.journal.write({
-    kind: 'hold-unsent',
-    fence,
-    hold: { cause: 'chatClosed', select, returned: words }
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold-unsent returns the settled newest sequence or writer failure.
-  const result = commit.value as JournalWriterSettled<number | null>
-  if ('failure' in result) {
-    throw restoreJournalSqlFailure(result.failure)
-  }
-  return 'continue'
 }
 
 type SettledLookup =
@@ -211,12 +159,28 @@ export function createHostSwitchHandoverHooks(
       const target = submission.targetSelection
       const released =
         input.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      const session = target && released ? input.sessions.get(sessionId) : undefined
+      const session =
+        target && (released || target.direct !== undefined)
+          ? input.sessions.get(sessionId)
+          : undefined
       let record = session ? input.deps.store.getRecord(sessionId) : null
-      if (!target || !session || !record || target.agent === record.provider) {
-        return 'ready'
+      if (!target || !session || !record) {
+        return target?.direct !== undefined ? 'stop' : 'ready'
       }
       const ctx = getContext()
+      async function checkRoute(current: AgentSessionRecord) {
+        if (target?.direct === undefined) {
+          return true
+        }
+        const { directSwitchAllowed } =
+          await import('../../../endpoint-profiles/direct-session-bindings')
+        return released && directSwitchAllowed(ctx.deps, current, target, true)
+      }
+      if (target.agent === record.provider || !released) {
+        return (await checkRoute(record))
+          ? 'ready'
+          : failSwitch(ctx, sessionId, session, record, submission, target.agent, 'unavailable')
+      }
       if (!session.child && record.lease.unreconciled && ctx.reconcileLeases) {
         await ctx.reconcileLeases(sessionId)
         await resettleOpenStructuredAgentSessionConversation(ctx.deps, sessionId, session)
@@ -226,7 +190,7 @@ export function createHostSwitchHandoverHooks(
         }
         record = ctx.deps.store.getRecord(sessionId)
         if (!record || target.agent === record.provider) {
-          return 'ready'
+          return target.direct !== undefined ? 'continue' : 'ready'
         }
       }
       if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session)) {
@@ -278,7 +242,7 @@ export function createHostSwitchHandoverHooks(
       }
       if (target.agent === latest.provider) {
         lookups.delete(sessionId)
-        return 'ready'
+        return target.direct !== undefined ? 'continue' : 'ready'
       }
       const latestRefusal = refusalFor(ctx, latest, target.agent)
       if (latestRefusal) {
@@ -286,7 +250,11 @@ export function createHostSwitchHandoverHooks(
         return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
       }
       lookups.delete(sessionId)
-      await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
+      if (!(await checkRoute(latest))) {
+        return failSwitch(ctx, sessionId, session, latest, submission, target.agent, 'unavailable')
+      }
+      const switched = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
+        direct: target.direct,
         provider: target.agent,
         accountHome: existing.accountHome,
         options: filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options),
@@ -296,6 +264,23 @@ export function createHostSwitchHandoverHooks(
           latest.permissionMode
         )
       })
+      if (switched.directSelection !== undefined) {
+        const { finishDirectSwitch } =
+          await import('../../../endpoint-profiles/direct-session-bindings')
+        try {
+          await finishDirectSwitch(ctx.deps, switched)
+        } catch {
+          return failSwitch(
+            ctx,
+            sessionId,
+            session,
+            switched,
+            submission,
+            target.agent,
+            'unavailable'
+          )
+        }
+      }
       return 'ready'
     },
     clearSession: (sessionId: string) => void lookups.delete(sessionId),

@@ -18,9 +18,14 @@ import {
 } from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
 import { findOptionOccurrence } from '../../shared/cli/command-option-occurrence'
 import { readOpenCodeInlineConfig } from '../opencode/opencode-inline-config'
+import {
+  dshDirectConfig,
+  dshDirectTerminalArgs,
+  dshNativeResumePatch
+} from '../dsh/dsh-direct-launch'
 import { claudeDirectEnv } from './claude'
 import { planCodexDirectLaunch } from './codex'
-import { getDirectLaunch } from './direct-launch'
+import { getDirectLaunch, getDirectSelection } from './direct-launch'
 import { getSessionDirectLaunch } from './direct-session-bindings'
 
 const openCodeKey = 'ORCA_OPENCODE_DIRECT_API_KEY'
@@ -28,16 +33,19 @@ const openCodeKey = 'ORCA_OPENCODE_DIRECT_API_KEY'
 async function directAcpConfig(
   tool: string,
   inline: string | undefined,
-  chat?: { sessionId: string; resume: boolean }
-): Promise<{ model: string; env: Record<string, string> } | undefined> {
-  if (tool !== 'gemini' && tool !== 'opencode' && tool !== 'opencode2') {
+  chat?: { sessionId: string; resumeId?: string }
+): Promise<{ model: string; env: Record<string, string>; path?: string } | null | undefined> {
+  if (tool !== 'gemini' && tool !== 'opencode' && tool !== 'opencode2' && tool !== 'dsh') {
     return undefined
   }
   const profile = chat
-    ? await getSessionDirectLaunch(tool, chat.sessionId, chat.resume)
+    ? await getSessionDirectLaunch(tool, chat.sessionId, !!chat.resumeId)
     : await getDirectLaunch(tool)
   if (!profile) {
-    return undefined
+    return profile
+  }
+  if (tool === 'dsh') {
+    return dshDirectConfig(profile, !!chat, chat?.resumeId)
   }
   const { baseUrl, model, apiKey } = profile
   if (tool === 'gemini') {
@@ -109,19 +117,34 @@ export async function planDirectTerminal(
   if (
     !parsed.ok ||
     !parsed.tokens.length ||
-    basename(parsed.tokens[0]).replace(/\.(exe|cmd|bat|ps1)$/i, '') !== tool ||
+    (tool !== 'dsh' && basename(parsed.tokens[0]).replace(/\.(exe|cmd|bat|ps1)$/i, '') !== tool) ||
     parsed.spans.some((span) => span.divergesFromShell)
   ) {
+    if (tool === 'dsh' && (await getDirectSelection('dsh'))) {
+      throw new Error('Cannot apply a Direct provider to this DeepSeek Harness command.')
+    }
     return undefined
   }
   const [executable, ...args] = parsed.tokens
   const resume =
     tool === 'claude'
       ? ['-c', '--continue', '-r', '--resume', '--fork-session', '--teleport']
-      : tool === 'gemini'
-        ? ['-r', '--resume']
-        : ['-c', '--continue', '-s', '--session', '--attach', '--fork']
+      : tool === 'dsh'
+        ? ['--continue', '-c', '--resume', '-r']
+        : tool === 'gemini'
+          ? ['-r', '--resume']
+          : ['-c', '--continue', '-s', '--session', '--attach', '--fork']
   if (findOptionOccurrence(args, resume, true, agentRequiredValueOptions(tool))) {
+    return undefined
+  }
+  if (
+    tool === 'dsh' &&
+    (!/^(?:dsh-tui|dst)(?:\.(?:exe|cmd|bat|ps1))?$/i.test(executable) ||
+      args.some((arg) => arg.startsWith('-') && arg !== '--backend=dsh'))
+  ) {
+    if (await getDirectSelection('dsh')) {
+      throw new Error('Use the default DeepSeek Harness terminal command for a Direct provider.')
+    }
     return undefined
   }
   const profile = tool === 'claude' ? await getDirectLaunch('claude') : undefined
@@ -135,7 +158,9 @@ export async function planDirectTerminal(
     return undefined
   }
   const launch = buildShellCommandFromArgv(
-    [executable, ...modelArgs(tool, args, direct.model)],
+    'path' in direct && direct.path
+      ? await dshDirectTerminalArgs(env, direct.path, args)
+      : [executable, ...modelArgs(tool, args, direct.model)],
     shell
   )
   const cleanup = clearEnvCommand(Object.keys(direct.env), shell)
@@ -196,8 +221,13 @@ export async function withDirectAcpLaunch(
   const direct = await directAcpConfig(
     tool,
     launch.env.OPENCODE_CONFIG_CONTENT ?? process.env.OPENCODE_CONFIG_CONTENT,
-    { sessionId: launch.sessionId, resume: Boolean(launch.resume) }
+    { sessionId: launch.sessionId, resumeId: launch.resume?.sessionId }
   )
+  if (direct === null && tool === 'dsh' && launch.resume) {
+    const configured = await launch.spec.configuredModel?.(launch.env)
+    const path = await dshNativeResumePatch(launch.resume.sessionId, configured)
+    return { ...launch, args: [...launch.args, '--patch', path], appBoundGrants: true }
+  }
   if (!direct) {
     return launch
   }
@@ -209,7 +239,9 @@ export async function withDirectAcpLaunch(
       ...prefix,
       ...(tool === 'gemini'
         ? modelArgs(tool, args, direct.model)
-        : removeAgentArgOption(tool, args, ['--model', '-m']))
+        : direct.path
+          ? [...args, '--patch', direct.path]
+          : removeAgentArgOption(tool, args, ['--model', '-m']))
     ],
     env: { ...launch.env, ...direct.env },
     envToDelete: launch.envToDelete.filter((key) => !Object.hasOwn(direct.env, key)),

@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { DirectChatModel } from '../../../pane/dock/direct-chat-model'
+import { directAgentIds } from '../../../../../../../shared/agent-accounts/direct-profiles'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
@@ -10,8 +11,11 @@ import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/
 import { isRemoteServerOlderThanClientVersion } from '../../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   AgentLaunchPickerDropdown,
+  type AgentLaunchPickerDropdownProps,
   type AgentLaunchPickerDropdownPick
 } from '../../../../agent/AgentLaunchPickerDropdown'
+import { AgentLaunchPickerPane } from '../../../../agent/AgentLaunchPickerPane'
+import { useAgentPickerRailPane } from '../../../../agent/AgentPickerAgentRail'
 import { retryAgentPickerCatalog } from '../../../../agent/agent-launch-picker-acquisition'
 import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
 import { agentLaunchSetupShownChoices } from '../../../../agent/agent-launch-setup-state'
@@ -44,6 +48,7 @@ import {
 } from './native-chat-harness-switcher-options'
 
 type Agent = AgentPickerEntry['agent']
+export type InitialAgent = Agent
 
 let cachedClientAppVersion: string | null = null
 let clientAppVersionPromise: Promise<string | null> | null = null
@@ -90,6 +95,8 @@ export function resetClientAppVersionForTests(): void {
 }
 
 type NativeChatHarnessSwitcherPopoverProps = {
+  locked?: boolean
+  initialAgent?: Agent
   harnessSwitch: NativeChatHarnessSwitchControl
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
@@ -113,6 +120,8 @@ function HarnessSwitcherBody({
   onClose,
   onNotePick,
   paneAgent,
+  initialAgent,
+  locked,
   onPaneChange
 }: NativeChatHarnessSwitcherPopoverProps & {
   entries: AgentPickerEntry[]
@@ -175,7 +184,8 @@ function HarnessSwitcherBody({
     effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
       ? effort.kind.currentValue
       : undefined
-  const pinned = Boolean(useContext(DirectChatModel)?.chat.selected)
+  const direct = useContext(DirectChatModel)
+  const pinned = Boolean(direct?.chat.selected)
   const chatEntries = useMemo(
     () =>
       buildHarnessSwitcherChatEntries(
@@ -192,7 +202,6 @@ function HarnessSwitcherBody({
       ),
     [entries, activeAgent, selectedAgent, effortLevel, model, options, pinned]
   )
-  // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))
   const close = () => void lastSwitch.current.then((saved) => saved && onClose())
   const openingAgent = agentPickerOpeningAgent(
@@ -244,11 +253,7 @@ function HarnessSwitcherBody({
     () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
     [pickedTargetSelection, activeAgent, live]
   )
-  // Every pick goes on the draft the next send carries; the running agent's also applies now.
-  // The surface (Enter, Use) is ignored: the composer only closes, it never opens anything.
-  // A pick resolves as a chat, never as the agent's preferred Terminal setup.
-  // A live write in flight holds further picks, rail ones too, which it would drop.
-  const writing = live.some((row) => pendingIds.has(row.id))
+  const writing = !!locked || live.some((row) => pendingIds.has(row.id))
   const pick: AgentLaunchPickerDropdownPick = (agent, draft, entry) => {
     if (writing) {
       return
@@ -259,12 +264,17 @@ function HarnessSwitcherBody({
       const choices = chat && entry ? agentLaunchSetupShownChoices(entry, chat) : chat?.choices
       const picked = choices ? switchOptionsFromChoices(choices) : undefined
       const label = entry && choices ? switchModelLabel(entry, choices) : undefined
-      lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
+      lastSwitch.current =
+        direct && initialAgent && directAgentIds.some((id) => id === agent)
+          ? direct.select(null, false, undefined, {
+              current: pickedTargetSelection?.direct ?? null,
+              apply: () => harnessSwitch.switchTo(agent, picked, label, null)
+            })
+          : harnessSwitch.switchTo(agent, picked, label)
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
     const picked = choices ? switchOptionsFromChoices(choices) : undefined
-    // Applied once the pick is saved, so a refused one changes nothing.
     const writes = liveHarnessPick(picked, live)
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
       if (saved) {
@@ -273,34 +283,45 @@ function HarnessSwitcherBody({
       return saved
     })
   }
+  const picker: AgentLaunchPickerDropdownProps = {
+    entries: chatEntries,
+    agent: isTuiAgent(selectedAgent) ? selectedAgent : null,
+    keptAgent: isTuiAgent(activeAgent) ? activeAgent : undefined,
+    value,
+    draftScope,
+    disabled: harnessSwitch.switching || writing,
+    selectAgentOnTab: true,
+    browseOnTab: true,
+    inPopover: true,
+    effortDefault: false,
+    agentDisabledReason,
+    onPaneChange,
+    onSearchQueryChange: setSearchQuery,
+    suppressEmptySearch: promptMatch !== null,
+    modelListHeader:
+      displayedCliUpdate && promptMatch ? (
+        <NativeChatModelCliUpdatePrompt
+          match={promptMatch}
+          cliUpdate={displayedCliUpdate}
+          density="switcher"
+        />
+      ) : null,
+    onPick: pick,
+    onClose: close
+  }
+  if (initialAgent) {
+    return displayedEntry && displayedEntry.agent === initialAgent && !lockReason ? (
+      <DirectToolPane {...picker} entry={displayedEntry} onSearchQueryChange={setSearchQuery} />
+    ) : (
+      <p role="status" className="flex-1 p-3 text-xs text-muted-foreground">
+        {lockReason ?? t('agentPicker.catalogLoading', 'Loading models…')}
+      </p>
+    )
+  }
   return (
     <AgentLaunchPickerDropdown
-      entries={chatEntries}
-      agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
-      keptAgent={isTuiAgent(activeAgent) ? activeAgent : undefined}
-      value={value}
-      draftScope={draftScope}
-      disabled={harnessSwitch.switching || writing}
-      selectAgentOnTab
-      browseOnTab
+      {...picker}
       variant="switcher"
-      inPopover
-      effortDefault={false}
-      agentDisabledReason={agentDisabledReason}
-      onPaneChange={onPaneChange}
-      onSearchQueryChange={setSearchQuery}
-      suppressEmptySearch={promptMatch !== null}
-      modelListHeader={
-        displayedCliUpdate && promptMatch ? (
-          <NativeChatModelCliUpdatePrompt
-            match={promptMatch}
-            cliUpdate={displayedCliUpdate}
-            density="switcher"
-          />
-        ) : null
-      }
-      onPick={pick}
-      onClose={close}
       footer={
         <>
           <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
@@ -318,6 +339,53 @@ function HarnessSwitcherBody({
   )
 }
 
+function focusToolSearch(input: HTMLInputElement | null) {
+  input?.focus({ preventScroll: true })
+}
+
+function DirectToolPane(
+  props: AgentLaunchPickerDropdownProps & {
+    entry: AgentPickerEntry
+    onSearchQueryChange: (query: string) => void
+  }
+) {
+  const { searchRef, paneRef, frame, searchSlot, sideSlot, sideRef } = useAgentPickerRailPane()
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col @[34rem]/picker:flex-row"
+      data-direct-tool={props.entry.agent}
+    >
+      <div className="scrollbar-sleek flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+        <div ref={searchRef} className="shrink-0" />
+        <div
+          ref={paneRef}
+          data-agent-launch-setup=""
+          className="min-h-20 flex-1 [&_[cmdk-list]]:min-h-0 [&_[cmdk-list]]:max-h-none [&_[cmdk-list]]:flex-1"
+        />
+        <AgentLaunchPickerPane
+          {...props}
+          entries={[props.entry]}
+          onShowAgent={props.onPaneChange}
+          onSearchMatches={() => {}}
+          searchInputRef={focusToolSearch}
+          frame={frame}
+          searchSlot={searchSlot}
+          effortSlot={sideSlot}
+          scoped
+        />
+      </div>
+      <div
+        ref={sideRef}
+        className="flex max-h-[45%] shrink-0 flex-col border-t border-border @[34rem]/picker:max-h-none @[34rem]/picker:w-48 @[34rem]/picker:border-t-0 @[34rem]/picker:border-l"
+      >
+        <div className="hidden border-b border-border px-3 py-2 text-sm font-medium @[34rem]/picker:block">
+          {props.entry.label}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function ObservedHarnessSwitcherBody(
   props: NativeChatHarnessSwitcherPopoverProps & {
     paneAgent: Agent | undefined
@@ -328,19 +396,14 @@ function ObservedHarnessSwitcherBody(
   return <HarnessSwitcherBody {...props} entries={entries} />
 }
 
-/** The launch picker as the composer's agent and model pick; mounted only while open. */
 export function NativeChatHarnessSwitcherPopover(
   props: NativeChatHarnessSwitcherPopoverProps
 ): React.JSX.Element {
-  const [paneAgent, setPaneAgent] = useState<Agent>()
+  const [paneAgent, setPaneAgent] = useState<Agent | undefined>(props.initialAgent)
+  const body = { ...props, paneAgent, onPaneChange: setPaneAgent }
   return props.harnessSwitch.entries ? (
-    <HarnessSwitcherBody
-      {...props}
-      entries={props.harnessSwitch.entries}
-      paneAgent={paneAgent}
-      onPaneChange={setPaneAgent}
-    />
+    <HarnessSwitcherBody {...body} entries={props.harnessSwitch.entries} />
   ) : (
-    <ObservedHarnessSwitcherBody {...props} paneAgent={paneAgent} onPaneChange={setPaneAgent} />
+    <ObservedHarnessSwitcherBody {...body} />
   )
 }

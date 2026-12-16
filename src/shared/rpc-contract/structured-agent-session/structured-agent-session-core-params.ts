@@ -15,6 +15,7 @@ import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../agent-session/requests/
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { SOURCE_FIELDS, ResumeWriterAdmission } from './structured-agent-session-resume-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { chatBinding } from '../../agent-accounts/direct-binding-schema'
 
 export const ProviderHandle = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -98,6 +99,13 @@ export const PickedAgent = lazyZodSchema(() =>
     .strict()
 )
 
+const TargetSelection = lazyZodSchema(() =>
+  PickedAgent.extend({
+    options: AgentSessionOptions.optional(),
+    direct: chatBinding.nullable().optional()
+  })
+)
+
 export const SendParams = lazyZodSchema(() =>
   z
     .object({
@@ -111,7 +119,7 @@ export const SendParams = lazyZodSchema(() =>
       selection: AgentSessionSelectionSchema.optional(),
       /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v2. */
       optionsAgent: StructuredAgent.optional(),
-      targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).optional(),
+      targetSelection: TargetSelection.optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
       usageLimitContinuation: z
@@ -241,7 +249,7 @@ export const SetOptionParams = lazyZodSchema(() =>
 export const SetTargetSelectionParams = lazyZodSchema(() =>
   z.strictObject({
     envelope: MutationEnvelope,
-    targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).nullable()
+    targetSelection: TargetSelection.nullable()
   })
 )
 

@@ -100,6 +100,9 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
         'directProfiles:chat',
         'directProfiles:list',
         'directProfiles:save',
+        'directProfiles:setEnabled',
+        'directProfiles:favorite',
+        'directProfiles:reorder',
         'directProfiles:remove',
         'directProfiles:select',
         'directProfiles:selectTask',
@@ -114,13 +117,33 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
           directChat(id, tool, change)
         )
         ipc.handle('directProfiles:list', () => profiles.listDirectProfiles())
-        ipc.handle('directProfiles:save', (_, draft: unknown) => profiles.saveDirectProfile(draft))
-        ipc.handle('directProfiles:remove', (_, id: unknown) => profiles.removeDirectProfile(id))
+        const { broadcastToFullWindowsOrFallback } =
+          await import('../../host/full-window-broadcast-port')
+        const preferences = await import('../../endpoint-profiles/direct-preferences')
+        const changed = <T>(state: T): T => {
+          broadcastToFullWindowsOrFallback(null, 'directProfiles:changed')
+          return state
+        }
+        ipc.handle('directProfiles:setEnabled', (_, id: unknown, enabled: unknown) =>
+          preferences.setDirectEnabled(id, enabled).then(changed)
+        )
+        ipc.handle('directProfiles:favorite', (_, id: unknown, model: unknown, value: unknown) =>
+          preferences.setDirectFavorite(id, model, value).then(changed)
+        )
+        ipc.handle('directProfiles:reorder', (_, ids: unknown) =>
+          preferences.reorderDirectProfiles(ids).then(changed)
+        )
+        ipc.handle('directProfiles:save', (_, draft: unknown, expected: unknown) =>
+          profiles.saveDirectProfile(draft, expected).then(changed)
+        )
+        ipc.handle('directProfiles:remove', (_, id: unknown) =>
+          profiles.removeDirectProfile(id).then(changed)
+        )
         ipc.handle('directProfiles:select', (_, agent: unknown, selection: unknown) =>
-          profiles.selectDirectModel(agent, selection)
+          profiles.selectDirectModel(agent, selection).then(changed)
         )
         ipc.handle('directProfiles:selectTask', (_, task: unknown, choice: unknown) =>
-          profiles.selectDirectTask(task, choice)
+          profiles.selectDirectTask(task, choice).then(changed)
         )
         for (const channel of ['directProfiles:probe', 'directProfiles:polish'] as const) {
           const active = new Map<number, AbortController>()

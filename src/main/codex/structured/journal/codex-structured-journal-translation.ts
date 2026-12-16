@@ -179,6 +179,9 @@ function createCodexTranslation(
       if (event.type === 'notification') {
         const streamResult = items.streams.handle(event.threadId, event.method, event.params)
         if (streamResult.handled) {
+          if (event.method === 'item/agentMessage/delta' && event.threadId === primaryThreadId) {
+            contextUsage.recordText(event.params, event.observedAt ?? deps.now?.() ?? Date.now())
+          }
           return publishActivity(event, streamResult.admission)
         }
         if (event.method === CODEX_TOKEN_USAGE_METHOD) {

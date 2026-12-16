@@ -1,3 +1,4 @@
+import { directVersion } from '../../../../../shared/updater/release-channel'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -53,7 +54,9 @@ export function FeedbackUpdatePromptDialog({
 
   const primaryButton = !update ? null : update.state === 'available' ? (
     <Button size="sm" onClick={() => void window.api.updater.download()}>
-      {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
+      {directVersion(shownVersion)
+        ? t('settings.general.about.directInstall', 'Update and restart')
+        : t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
     </Button>
   ) : update.state === 'downloading' ? (
     <Button size="sm" disabled>

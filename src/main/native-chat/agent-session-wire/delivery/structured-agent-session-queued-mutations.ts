@@ -144,9 +144,10 @@ export async function sendQueuedStructuredAgentMessage(
         return invalid("A command can't be sent while the agent is working.")
       }
       const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
-      const pickRefusal = picksOtherAgent
-        ? await queuedPick.queuedSendPickRefusal(context, caller, ctx.sessionId, row, work)
-        : null
+      const pickRefusal =
+        picksOtherAgent || row.targetSelection?.direct !== undefined
+          ? await queuedPick.queuedSendPickRefusal(context, caller, ctx.sessionId, row, work)
+          : null
       if (pickRefusal) {
         return { ok: false, refusal: pickRefusal }
       }

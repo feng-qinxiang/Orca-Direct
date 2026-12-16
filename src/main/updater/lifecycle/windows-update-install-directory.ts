@@ -1,4 +1,5 @@
-import { readdirSync } from 'node:fs'
+import { readdirSync, type Dirent } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { win32 } from 'node:path'
 
@@ -7,8 +8,6 @@ const INSTALL_DIRECTORIES = new Set(['locales', 'resources'])
 // Exact names for Electron's non-binary top-level files: a broad .txt/.json/.html/.log match would
 // let user documents pass, and the next RMDir /r of InstallLocation would delete them.
 const INSTALL_FILES = new Set([
-  'orca.exe',
-  UNINSTALLER_NAME.toLowerCase(),
   'icudtl.dat',
   'license.electron.txt',
   'licenses.chromium.html',
@@ -21,21 +20,30 @@ const INSTALL_RUNTIME_BINARY = /\.(?:dll|pak)$/i
 
 // The pinned folder becomes InstallLocation, which later updates and uninstalls wipe with RMDir /r;
 // pin only a folder holding nothing but an installed Orca layout so no unrelated files are ever deleted.
+function hasInstalledLayout(entries: Dirent[], direct = false): boolean {
+  const uninstaller = direct ? 'Uninstall Orca Direct.exe' : UNINSTALLER_NAME
+  const executable = direct ? 'orca direct.exe' : 'orca.exe'
+  if (!entries.some((entry) => entry.isFile() && entry.name === uninstaller)) {
+    return false
+  }
+  return entries.every((entry) => {
+    const name = entry.name.toLowerCase()
+    return entry.isDirectory()
+      ? INSTALL_DIRECTORIES.has(name)
+      : entry.isFile() &&
+          (name === executable ||
+            name === uninstaller.toLowerCase() ||
+            INSTALL_FILES.has(name) ||
+            INSTALL_RUNTIME_BINARY.test(name))
+  })
+}
+
 function isDedicatedOrcaInstallDirectory(directory: string): boolean {
   if (win32.parse(directory).root === directory) {
     return false
   }
   try {
-    const entries = readdirSync(directory, { withFileTypes: true })
-    if (!entries.some((entry) => entry.isFile() && entry.name === UNINSTALLER_NAME)) {
-      return false
-    }
-    return entries.every((entry) =>
-      entry.isDirectory()
-        ? INSTALL_DIRECTORIES.has(entry.name.toLowerCase())
-        : entry.isFile() &&
-          (INSTALL_FILES.has(entry.name.toLowerCase()) || INSTALL_RUNTIME_BINARY.test(entry.name))
-    )
+    return hasInstalledLayout(readdirSync(directory, { withFileTypes: true }))
   } catch {
     return false
   }
@@ -109,4 +117,20 @@ export function resolveWindowsUpdateInstallDirectory(
     return undefined
   }
   return installDirectory
+}
+
+// The Direct installer uses verbatim /D= so a custom installation path may contain spaces.
+export async function directWindowsInstallDirectory(exePath: string): Promise<string> {
+  const directory = win32.dirname(exePath)
+  if (
+    win32.basename(exePath) !== 'Orca Direct.exe' ||
+    !/^[a-z]:\\/i.test(directory) ||
+    /["\r\n]/.test(directory) ||
+    isUninstallerStagingDirectory(directory, defaultWindowsTempRoots()) ||
+    win32.parse(directory).root === directory ||
+    !hasInstalledLayout(await readdir(directory, { withFileTypes: true }), true)
+  ) {
+    throw new Error('Not a dedicated Orca Direct installation')
+  }
+  return directory
 }

@@ -228,10 +228,14 @@ function NativeChatPermissionModePickerInner({
               ) : (
                 <>
                   <Icon className="size-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">{label}</span>
+                  <span data-composer-label className="truncate">
+                    {label}
+                  </span>
                 </>
               )}
-              {iconOnly ? null : <ChevronDown className="size-3" />}
+              {iconOnly ? null : (
+                <ChevronDown className="size-3 group-data-[short-modes=true]/toolbar:hidden" />
+              )}
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -297,12 +301,14 @@ export function NativeChatComposerPermissionPicker({
   surface,
   snapshot,
   agent,
-  switchAgent
+  switchAgent,
+  appearance = 'icon'
 }: {
   surface: SessionOptionsSurface | null
   snapshot: readonly SessionOptionDescriptor[]
   agent?: string
   switchAgent?: string
+  appearance?: 'icon' | 'compact'
 }): React.JSX.Element | null {
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
@@ -325,7 +331,7 @@ export function NativeChatComposerPermissionPicker({
           : current
       }
       reported={switchSupport ? undefined : descriptor.kind.reportedValue}
-      appearance="icon"
+      appearance={appearance}
       modes={modes}
       activeValue={descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined}
       agent={agent ?? descriptor.kind.settingsAgent ?? null}

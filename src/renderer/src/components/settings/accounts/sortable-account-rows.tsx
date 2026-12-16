@@ -22,6 +22,7 @@ export type SavedAccountReorder<T> = {
   label: (account: T) => string
   move: (ids: string[]) => void
   saving?: boolean
+  showHandle?: boolean
 }
 
 export function SortableAccountRows<T extends { id: string }>({
@@ -62,6 +63,7 @@ export function SortableAccountRows<T extends { id: string }>({
             key={account.id}
             id={account.id}
             label={reorder.label(account)}
+            showHandle={reorder.showHandle ?? false}
             saving={reorder.saving ?? false}
             moveUp={index > 0 ? () => move(index, index - 1) : undefined}
             moveDown={index < ids.length - 1 ? () => move(index, index + 1) : undefined}
@@ -78,6 +80,7 @@ function SortableAccountRow({
   id,
   label,
   saving,
+  showHandle,
   moveUp,
   moveDown,
   render,
@@ -86,6 +89,7 @@ function SortableAccountRow({
   id: string
   label: string
   saving: boolean
+  showHandle: boolean
   moveUp?: () => void
   moveDown?: () => void
   render: (handle: React.ReactNode) => React.ReactNode
@@ -105,7 +109,8 @@ function SortableAccountRow({
           className={cn(
             'absolute left-0 top-1/2 z-10 flex -translate-y-1/2 text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none',
             // Hidden until its row is hovered or keyboard-focused; touch-only screens keep it visible.
-            !isDragging &&
+            !showHandle &&
+              !isDragging &&
               !menuOpen &&
               'can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/account-row:pointer-events-auto can-hover:group-hover/account-row:opacity-100 can-hover:group-has-[:focus-visible]/account-row:pointer-events-auto can-hover:group-has-[:focus-visible]/account-row:opacity-100'
           )}

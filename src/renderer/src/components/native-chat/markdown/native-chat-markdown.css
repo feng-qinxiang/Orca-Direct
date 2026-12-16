@@ -11,6 +11,19 @@
   font-weight: 600;
 }
 
+.native-chat-markdown :is(h1, h2, h3, h4) {
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.native-chat-markdown :is(h1, h2, h3):not(:first-child) {
+  margin-top: calc(var(--spacing) * 5);
+}
+
+.native-chat-markdown :is(p, li) {
+  text-wrap: pretty;
+}
+
 .native-chat-markdown h1 {
   font-size: 1.2857142857em;
 }
@@ -23,9 +36,19 @@
   font-size: 1.0714285714em;
 }
 
-/* A step under body text; em follows Text size the way headings do. */
+/* Small tables fit their columns; the existing scroll wrapper contains wide ones. */
+.native-chat-markdown .overflow-x-auto:has(> table) {
+  width: fit-content;
+  border-radius: var(--radius-lg);
+}
+
 .native-chat-markdown table {
-  font-size: 0.9285714286em;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.native-chat-markdown tbody tr:hover {
+  background-color: var(--chat-user-surface);
 }
 
 .native-chat-markdown a {
@@ -43,8 +66,16 @@
 }
 
 .native-chat-markdown :is(th, td) {
-  min-width: calc(var(--spacing) * 18);
-  overflow-wrap: break-word;
+  min-width: calc(var(--spacing) * 16);
+  padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3);
+  overflow-wrap: anywhere;
+}
+
+@container native-chat-scroll (width < 28rem) {
+  .native-chat-markdown :is(th, td) {
+    min-width: calc(var(--spacing) * 12);
+    padding-inline: calc(var(--spacing) * 1.5);
+  }
 }
 
 .native-chat-markdown code {

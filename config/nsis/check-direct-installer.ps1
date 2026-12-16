@@ -13,6 +13,8 @@ function Assert-InstallerCheck([string]$scenario, [int]$expected) {
 }
 
 Assert-InstallerCheck 'fresh install' 0
+$invalid = Start-Process -FilePath $probe -ArgumentList '/DirectPID=0' -Wait -PassThru
+if ($invalid.ExitCode -ne 2) { throw 'Failed to reject a missing updater window' }
 $target = New-Item -ItemType Directory -Path (Join-Path $work 'test install')
 $resources = New-Item -ItemType Directory -Path (Join-Path $target 'resources')
 $archive = Join-Path $resources 'app.asar'
@@ -31,6 +33,13 @@ try {
   } finally {
     if (!$appProcess.HasExited) { $appProcess.Kill(); $appProcess.WaitForExit() }
   }
+  $lock = [IO.File]::Open($archive, 'Open', 'Read', 'None')
+  try {
+    $waiting = Start-Process -FilePath $probe -PassThru
+    if ($waiting.WaitForExit(500)) { throw 'Installer did not wait for the application to exit' }
+  } finally { $lock.Dispose() }
+  if (!$waiting.WaitForExit(8000) -or $waiting.ExitCode -ne 0) { throw 'Installer did not resume after unlock' }
+  Write-Host 'Passed graceful exit without retry'
   foreach ($file in @($installed, $archive)) {
     $lock = [IO.File]::Open($file, 'Open', 'Read', 'None')
     try { Assert-InstallerCheck "locked $file" 2 } finally { $lock.Dispose() }

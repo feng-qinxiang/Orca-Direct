@@ -14,6 +14,7 @@ import type {
 import type { StorageDeclaresAll, UndeclaredStorageKeys } from './journal-storage-strict'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
 import * as botSchema from '../journal-storage-bot-schema'
+import { chatBinding } from '../../../../shared/agent-accounts/direct-binding-schema'
 
 // What saved outcomes declare beyond the wire's open schemas, which read only the keys their
 // readers use: the shared definitions are reused and completed here. A persisted type gaining a key
@@ -288,18 +289,21 @@ export const storedItem = lazyZodSchema(() =>
   AgentJournalRenderItemSchema.extend({ body: storedItemBody })
 )
 
+export const storedTargetSelection = lazyZodSchema(() =>
+  z.object({
+    agent: z.string(),
+    options: z.record(z.string(), z.string()).optional(),
+    permissionMode: z.string().optional(),
+    direct: chatBinding.nullable().optional()
+  })
+)
+
 export const storedSubmission = lazyZodSchema(() =>
   AgentJournalSubmissionSchema.extend({
     rejection: storedFailureFact.optional(),
     acceptedSequence: count,
     origin: z.enum(['client', 'host']).optional(),
-    targetSelection: z
-      .object({
-        agent: z.string(),
-        options: z.record(z.string(), z.string()).optional(),
-        permissionMode: z.string().optional()
-      })
-      .optional()
+    targetSelection: storedTargetSelection.optional()
   })
 )
 

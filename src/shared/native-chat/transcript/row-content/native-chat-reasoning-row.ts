@@ -2,6 +2,7 @@
 
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { deriveNativeChatRowContent, nativeChatRowRendersContent } from './native-chat-row-content'
+import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { formatNativeChatDuration } from '../turns/native-chat-turn-status'
 import type { NativeChatMessage } from '../../native-chat-types'
 
@@ -57,7 +58,8 @@ export type NativeChatReasoningHeadline =
 /** `live`: the row is drawn inside its working turn or working subagent. */
 export function nativeChatReasoningHeadline(
   message: Pick<NativeChatMessage, 'state' | 'completedAt' | 'timestamp'>,
-  { live }: { live: boolean }
+  { live }: { live: boolean },
+  t: CopyTranslate = englishTranslate
 ): NativeChatReasoningHeadline {
   // Not ended yet, so it claims no past tense.
   if (message.state === undefined || (live && message.state !== 'completed')) {
@@ -71,10 +73,15 @@ export function nativeChatReasoningHeadline(
   ) {
     return { kind: 'thought' }
   }
+  const ms = message.completedAt - message.timestamp
+  if (!Number.isFinite(ms) || ms <= 0) {
+    return { kind: 'thought' }
+  }
   return {
     kind: 'thoughtFor',
-    duration: formatNativeChatDuration(
-      Math.max(1, (message.completedAt - message.timestamp) / 1000)
-    )
+    duration:
+      ms < 1000
+        ? t('components.native-chat.tool.milliseconds', '{{value0}}ms', { value0: Math.round(ms) })
+        : formatNativeChatDuration(ms / 1000, t)
   }
 }

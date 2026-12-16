@@ -58,6 +58,9 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     params: SetTargetSelectionParams,
     handler: async (params, ctx) => {
       const host = requireSessionHost(ctx, params.envelope.sessionId)
+      if (params.targetSelection?.direct !== undefined && ctx.caller?.kind !== 'desktop') {
+        throw new Error('Select this provider on the local desktop.')
+      }
       if (params.targetSelection !== null && isAgentSessionProviderSwitchReleased()) {
         requireStructuredAgentAudience(ctx, params.targetSelection.agent)
       }

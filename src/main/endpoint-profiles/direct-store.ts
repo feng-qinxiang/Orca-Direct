@@ -15,12 +15,13 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   directAgentIds,
+  directEfforts,
   directTasks,
   type DirectState
 } from '../../shared/agent-accounts/direct-profiles'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
-import { getActiveProfileStateLocation } from '../persistence/profile-state/offline-access/profile-state-active-location'
+import { getActiveProfileStateLocationAsync } from '../persistence/profile-state/offline-access/profile-state-active-location'
 import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
 import { writeOwnerOnlyFileDurable } from '../filesystem/owner-only-durable-file-write'
 
@@ -58,11 +59,22 @@ const capabilities = lazyZodSchema(() =>
     tools: z.boolean().optional()
   })
 )
+const icon = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(16)
+    .regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u)
+)
+const price = lazyZodSchema(() => z.number().nonnegative().max(1_000_000))
 const profile = lazyZodSchema(() =>
   z.strictObject({
     id: z.uuid(),
     name: z.string().trim().min(1).max(96),
     baseUrl: base,
+    disabled: z.boolean().optional(),
+    icon: icon.optional(),
     auth: z.enum(['bearer', 'api-key']),
     chatCompletions: z.boolean().optional(),
     agents: z.array(agent).min(1).max(8),
@@ -79,9 +91,20 @@ const profile = lazyZodSchema(() =>
             .regex(/^[^\p{Cc}\p{Cf}]+$/u)
             .optional(),
           favorite: z.boolean().optional(),
-          agents: z.array(agent).max(5).optional(),
+          agents: z.array(agent).max(directAgentIds.length).optional(),
           chatCompletions: z.boolean().optional(),
-          effort: z.enum(['follow', 'low', 'medium', 'high']).optional()
+          icon: icon.optional(),
+          maxOutput: z.number().int().positive().max(1_000_000_000).optional(),
+          pricing: z
+            .strictObject({
+              input: price.optional(),
+              output: price.optional(),
+              cache: price.optional()
+            })
+            .optional(),
+          fast: z.boolean().optional(),
+          efforts: z.array(z.enum(directEfforts)).max(directEfforts.length).optional(),
+          effort: z.enum(['follow', ...directEfforts]).optional()
         })
       )
       .refine((settings) => Object.keys(settings).length <= 2048)
@@ -107,13 +130,14 @@ const state = lazyZodSchema(() =>
     profiles: z.array(profile),
     tasks: z.partialRecord(task, taskModel).optional(),
     bindings: z.partialRecord(agent, bindingSchema),
+    recent: z.partialRecord(agent, bindingSchema.nullable()).optional(),
     chats: z.record(z.string().max(160), chatBinding.nullable()).default({})
   })
 )
 
-function storePath(): string {
+async function storePath(): Promise<string> {
   const root = getAppEnvironment().getPath('userData')
-  const profileId = getActiveProfileStateLocation(root)?.profileId
+  const profileId = (await getActiveProfileStateLocationAsync(root))?.profileId
   // Keep the original local profile's store in place across upgrades.
   const directory =
     !profileId || profileId === DEFAULT_LOCAL_ORCA_PROFILE_ID
@@ -122,13 +146,13 @@ function storePath(): string {
   return join(directory, 'direct-profiles', 'profiles.json')
 }
 
-export function publicState({ profiles, bindings, tasks }: DirectState): DirectState {
-  return { profiles, bindings, tasks }
+export function publicState({ profiles, bindings, tasks, recent }: DirectState): DirectState {
+  return { profiles, bindings, tasks, recent }
 }
 
-export async function readDirectStore(path = storePath()): Promise<z.infer<typeof state>> {
+export async function readDirectStore(path?: string): Promise<z.infer<typeof state>> {
   try {
-    return state.parse(JSON.parse(await readFile(path, 'utf8')))
+    return state.parse(JSON.parse(await readFile(path ?? (await storePath()), 'utf8')))
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return { profiles: [], bindings: {}, chats: {} }
@@ -139,7 +163,8 @@ export async function readDirectStore(path = storePath()): Promise<z.infer<typeo
 
 // Only overlapping read-only chat projections share a parse. Transactions always read fresh data.
 const chatReads = new Map<string, ReturnType<typeof readDirectStore>>()
-export function readDirectChatStore(path = storePath()) {
+export async function readDirectChatStore() {
+  const path = await storePath()
   const pending = chatReads.get(path)
   if (pending) {
     return pending
@@ -153,11 +178,11 @@ export function readDirectChatStore(path = storePath()) {
   return read
 }
 
-export function updateDirectProfiles(
+export async function updateDirectProfiles(
   update: (current: z.infer<typeof state>) => void,
   replacement?: string
 ): Promise<DirectState> {
-  const path = storePath()
+  const path = await storePath()
   return withFileTransactionLock(path, async () => {
     const current = await readDirectStore(path)
     const before = current.profiles.slice()

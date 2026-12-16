@@ -22,6 +22,8 @@ import {
 } from './native-chat/history/use-mobile-native-chat-fork'
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import { MobileDirectAgentsContext } from './native-chat/input/session-options/MobileDirectAgents'
+import type { DirectAgent } from '../../../src/shared/agent-accounts/direct-profiles'
 
 async function prepareMessageDraft(
   controller: MobileSessionController,
@@ -159,10 +161,38 @@ export function MobileNativeChatForkProvider({
         : undefined,
     [client, openNativeSession, worktreeId]
   )
+  const agents = controller.createTabAgentOptions
+  const canLaunch =
+    !statusPending &&
+    controller.connState === 'connected' &&
+    !controller.createTabBusy &&
+    !controller.botNewTabActions &&
+    controller.createTabAgentStatusRow === null
+  const tools = useMemo(
+    () =>
+      canLaunch
+        ? {
+            agents,
+            launch: (agent: DirectAgent) => {
+              const c = latestController.current
+              if (
+                c.connState === 'connected' &&
+                c.activeSessionTab?.id === tab?.id &&
+                c.createTabAgentOptions.some((o) => o.agent === agent && !o.cliOnly)
+              ) {
+                void c.handleCreateTerminal(agent, undefined, true)
+              }
+            }
+          }
+        : null,
+    [agents, canLaunch, tab?.id]
+  )
   return (
     <MobileNativeChatForkContext.Provider value={fork}>
       <MobileNativeChatForkedFromContext.Provider value={openSource}>
-        {children}
+        <MobileDirectAgentsContext.Provider value={tools}>
+          {children}
+        </MobileDirectAgentsContext.Provider>
       </MobileNativeChatForkedFromContext.Provider>
     </MobileNativeChatForkContext.Provider>
   )

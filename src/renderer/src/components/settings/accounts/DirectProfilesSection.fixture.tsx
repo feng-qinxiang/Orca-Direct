@@ -34,6 +34,8 @@ export const providers = defineFixture({
     <DirectProfilesSection
       api={{
         list,
+        setEnabled: list,
+        reorder: list,
         save: list,
         select: list,
         selectTask: list,

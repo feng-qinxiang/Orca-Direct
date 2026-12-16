@@ -2,6 +2,10 @@
 // because the Home Chat starts over on the new agent.
 import { useState, type ReactNode } from 'react'
 import { RotateCcw } from 'lucide-react-native'
+import {
+  nativeChatSessionChoiceLabel,
+  sayNativeChatSessionOptionEnglish
+} from '../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import {
   botLaunchFromChoices,
@@ -62,6 +66,10 @@ export function MobileBotAgentPage(props: {
       : null
   )
   const { model, modelId, effort } = modelChoices ?? {}
+  const effortChoices = effort?.option.kind.choices.map((choice) => ({
+    id: choice.value,
+    label: nativeChatSessionChoiceLabel(choice, sayNativeChatSessionOptionEnglish, 'effort')
+  }))
   const selectedModelId = model?.id ?? modelId ?? ''
   const currentModelIsLegacy = Boolean(
     modelChoices?.models.some((choice) => choice.id === selectedModelId && choice.isLegacy)
@@ -133,10 +141,7 @@ export function MobileBotAgentPage(props: {
             })()
           ) : effort ? (
             <ChoiceRows
-              choices={effort.option.kind.choices.map((choice) => ({
-                id: choice.value,
-                label: choice.label
-              }))}
+              choices={effortChoices ?? []}
               selected={effort.value}
               disabled={props.disabled}
               onSelect={(value) => pick('effort', value)}
@@ -222,8 +227,7 @@ export function MobileBotAgentPage(props: {
               <DrillRow
                 label={t('bots.settings.effort', 'Effort')}
                 value={
-                  effort.option.kind.choices.find((choice) => choice.value === effort.value)
-                    ?.label ?? effort.value
+                  effortChoices?.find((choice) => choice.id === effort.value)?.label ?? effort.value
                 }
                 disabled={props.disabled}
                 onPress={() => setPicking('effort')}

@@ -137,14 +137,12 @@ export function NativeChatAssistantMessageRow({
           markdown={words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
+          turn={props.responseTurn}
           onScrollToTop={scrollToTop}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
-          className={cn(
-            'mt-2 w-fit select-none',
-            !latestResponse &&
-              fork?.pendingItemId !== message.id &&
-              'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
-          )}
+          revealOnHover={
+            fork?.pendingItemId !== message.id && (!latestResponse || !!props.responseTurn)
+          }
         />
       ) : null}
     </div>

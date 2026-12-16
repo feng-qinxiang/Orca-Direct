@@ -1,3 +1,4 @@
+import type { TurnRoute } from '../../../native-chat/agent-session-timeline/direct-turn-metrics'
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeBackgroundTaskRow } from '../../background-tasks/claude-background-task-row-lifecycle'
 import type { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
@@ -35,6 +36,7 @@ export type ClaudeJournalTranslatorDeps = {
   fallbackIdPrefix?: string
   onBackgroundTaskJournalFailure?: (error: Error) => void
   account?: () => AgentSessionAccountKind | undefined
+  turnRoute?: () => TurnRoute | undefined
   model?: () => string | undefined
   /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
   externalAuth?: () => boolean

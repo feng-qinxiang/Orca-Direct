@@ -54,7 +54,11 @@ export function mobileSessionOptionSummaryValue(
   if (descriptor.id === 'permissionMode' && descriptor.description) {
     return descriptor.description
   }
-  return nativeChatSessionChoiceLabel(choice, mobileNativeChatSessionOptionSay(t), descriptor.id)
+  return nativeChatSessionChoiceLabel(
+    choice,
+    mobileNativeChatSessionOptionSay(t),
+    descriptor.category === 'thought_level' ? 'effort' : descriptor.id
+  )
 }
 
 type DeferredPermissionSummary = { saved: string; compact: string; timing: string; full: string }
@@ -133,7 +137,11 @@ export function mobileSessionOptionChoiceCopy(
         )
       : choice.description
   return {
-    label: nativeChatSessionChoiceLabel(choice, mobileNativeChatSessionOptionSay(t), descriptor.id),
+    label: nativeChatSessionChoiceLabel(
+      choice,
+      mobileNativeChatSessionOptionSay(t),
+      descriptor.category === 'thought_level' ? 'effort' : descriptor.id
+    ),
     ...(description ? { description } : {})
   }
 }

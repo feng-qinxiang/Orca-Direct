@@ -24,6 +24,7 @@ import type {
 import type { AgentSessionLatestTurn } from '../agent-session-wire'
 
 export type StructuredAgentTurnTiming = {
+  response?: AgentJournalTurnLifecycle
   state: AgentJournalTurnLifecycleState
   /** Host clock at provider turn-start receipt. */
   startedAt: number
@@ -70,6 +71,7 @@ function readTiming(
     ...(end !== undefined ? { completedAt: end } : {}),
     ...(measured !== undefined ? { durationMs: measured } : {}),
     observedAt: item.observedAt,
+    ...(turn.metrics || turn.outputTokens ? { response: turn } : {}),
     ...(verdict ? { verdict } : {})
   }
 }
@@ -208,6 +210,7 @@ function settledTurnsOf(
         : {
             startedAt: timing.startedAt,
             workedSeconds,
+            ...(timing.response ? { response: timing.response } : {}),
             ...(timing.verdict ? { verdict: timing.verdict } : {})
           }
     )

@@ -1,3 +1,4 @@
+import type { NativeChatSettledTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
 import { memo, useCallback, useContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -47,6 +48,7 @@ export type NativeChatTranscriptRowContext = {
   expandedTurnIds: ReadonlySet<string>
   /** The conversation's newest turn, the only one an agent that forks at its tip can fork. */
   latestTurnKey?: string
+  responseTurns?: NativeChatSettledTurns
   /** Keyed by message id: the user messages that did not go through, each with its own words. */
   deliveryNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
   /** Keyed by message id: rows from outside the conversation that came right after that message. */
@@ -240,6 +242,9 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           inAutomationTurn={slot.inAutomationTurn === true}
           inActingTurn={slot.inActingTurn === true}
           endsResponse={slot.endsResponse}
+          responseTurn={
+            slot.endsResponse && turnKey ? context.responseTurns?.get(turnKey)?.response : undefined
+          }
           latestResponse={slot.latestResponse === true}
           onScrollMessageToTop={context.onScrollMessageToTop}
           deliveryNotice={deliveryNotice}

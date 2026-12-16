@@ -1,3 +1,4 @@
+import { directTurnRoute } from '../native-chat/agent-session-timeline/direct-turn-metrics'
 import { unwrapAgentCommandSlice } from '../../shared/agent-launch/startup/agent-command-setup-prefix'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../shared/agent-launch/startup/powershell-call-operator'
 import {
@@ -15,6 +16,7 @@ import { findOptionOccurrence } from '../../shared/cli/command-option-occurrence
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
 import type { CodexStructuredLaunch } from '../codex/structured/session-lifecycle/codex-structured-session-state'
 import { codexTomlString } from '../mcp-servers/terminal/codex-terminal-mcp-args'
+import { directOptions } from '../../shared/agent-accounts/direct-options'
 import { getDirectLaunch } from './direct-launch'
 import { getSessionDirectLaunch } from './direct-session-bindings'
 import { BOT_TOOLS_TOKEN_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -30,6 +32,7 @@ function directConfig(
     return undefined
   }
   const { model, baseUrl, apiKey } = profile
+  const { context } = directOptions(profile, 'codex', model)
   const url = codexTomlString(baseUrl, shell)
   const modelId = codexTomlString(model, shell)
   if (!url || !modelId) {
@@ -44,7 +47,8 @@ function directConfig(
       '-c',
       `model_provider='${PROVIDER}'`,
       '-c',
-      `model=${modelId}`
+      `model=${modelId}`,
+      ...(context ? ['-c', `model_context_window=${context}`] : [])
     ],
     directProvider: { model, modelProvider: PROVIDER }
   }
@@ -132,10 +136,9 @@ export async function withCodexDirectProvider(
   ) {
     return launch
   }
-  const direct = directConfig(
-    await getSessionDirectLaunch('codex', sessionId, launch.resumeThreadId !== null)
-  )
-  if (!direct) {
+  const profile = await getSessionDirectLaunch('codex', sessionId, launch.resumeThreadId !== null)
+  const direct = directConfig(profile ?? undefined)
+  if (!direct || !profile) {
     return launch
   }
   const prefix = launch.prefixArgs ?? []
@@ -147,6 +150,7 @@ export async function withCodexDirectProvider(
     env: { ...launch.env, ...direct.env },
     appBoundGrants: true,
     envToDelete: launch.envToDelete?.filter((key) => key !== KEY_ENV),
+    directMetrics: directTurnRoute(profile, 'codex'),
     directProvider: direct.directProvider
   }
 }

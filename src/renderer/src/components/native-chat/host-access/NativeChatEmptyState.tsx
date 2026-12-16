@@ -1,4 +1,6 @@
 import { MessageSquare, TriangleAlert } from 'lucide-react'
+import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -63,10 +65,14 @@ export function NativeChatEmptyState({
           fadeClassName
         )}
       >
-        <div className="native-chat-empty-state-content flex w-full shrink-0 flex-col items-center gap-3 p-6 text-center">
+        <div className="native-chat-empty-state-content flex w-full shrink-0 flex-col items-center gap-2 p-6 text-center [overflow-wrap:anywhere]">
           <div className="native-chat-empty-state-icon empty:hidden">
             {shownPersona ? (
               shownPersona.icon
+            ) : kind === 'empty' && isTuiAgent(agent) ? (
+              <span aria-hidden className="flex size-12 items-center justify-center">
+                <AgentVariantIcon agent={agent} size={36} />
+              </span>
             ) : (
               <div
                 className={
@@ -83,7 +89,9 @@ export function NativeChatEmptyState({
               </div>
             )}
           </div>
-          <p className="text-sm font-medium text-chat-foreground-strong">{copy.title}</p>
+          <p className="text-sm font-semibold text-balance text-chat-foreground-strong">
+            {copy.title}
+          </p>
           {copy.subtitle ? (
             <p className="max-w-sm text-balance text-xs text-chat-foreground-faint">
               {copy.subtitle}

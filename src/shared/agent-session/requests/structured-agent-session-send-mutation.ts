@@ -1,3 +1,4 @@
+import type { DirectChatSelection } from '../../agent-accounts/direct-profiles'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
@@ -30,6 +31,8 @@ export type StructuredAgentSessionTargetSelection = {
   agent: StructuredAgentId
   options?: Readonly<Record<string, string>>
   permissionMode?: string
+  /** Missing preserves legacy behavior. Null explicitly selects the native account. */
+  direct?: DirectChatSelection | null
 }
 
 export type StructuredAgentSessionSendMutation = StructuredAgentSessionSendControl & {

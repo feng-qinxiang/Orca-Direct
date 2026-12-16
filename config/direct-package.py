@@ -1,4 +1,4 @@
-"""Wrap the signed Direct app in an interactive, script-free Apple Installer package."""
+"""Wrap the signed Direct app in an interactive Apple Installer package."""
 
 import os
 import plistlib
@@ -29,8 +29,13 @@ with tempfile.TemporaryDirectory() as directory:
         'BundleIsVersionChecked': True,
         'BundleOverwriteAction': 'upgrade',
     }]))
+    scripts = work / 'scripts'
+    scripts.mkdir()
+    preinstall = scripts / 'preinstall'
+    preinstall.write_bytes(Path(__file__).with_name('direct-preinstall.sh').read_bytes())
+    preinstall.chmod(0o755)
     subprocess.run([
-        'pkgbuild', '--root', root, '--component-plist', components,
+        'pkgbuild', '--root', root, '--component-plist', components, '--scripts', scripts,
         '--identifier', 'dev.orca.direct', '--version', version.replace('-local.direct.', '.'),
         '--install-location', '/Applications', work / 'Direct.pkg',
     ], check=True)
@@ -42,10 +47,12 @@ with tempfile.TemporaryDirectory() as directory:
     <choices-outline><line choice="app"/></choices-outline>
     <choice id="app" title="Orca Direct" visible="false"><pkg-ref id="dev.orca.direct"/></choice>
     <pkg-ref id="dev.orca.direct" onConclusion="none">Direct.pkg</pkg-ref>
-    <pkg-ref id="dev.orca.direct"><must-close><app id="dev.orca.direct"/></must-close></pkg-ref>
 </installer-gui-script>
 ''', encoding='utf-8')
     subprocess.run(['productbuild', '--distribution', distribution, '--package-path', work, output], check=True)
     check = work / 'check'
     subprocess.run(['pkgutil', '--expand-full', output, check], check=True)
+    installed_hook = check / 'Direct.pkg/Scripts/preinstall'
+    if installed_hook.read_bytes() != preinstall.read_bytes() or not os.access(installed_hook, os.X_OK):
+        raise SystemExit('Missing or changed Direct preinstall guard')
     subprocess.run(['codesign', '--verify', '--deep', '--strict', check / 'Direct.pkg/Payload' / app.name], check=True)

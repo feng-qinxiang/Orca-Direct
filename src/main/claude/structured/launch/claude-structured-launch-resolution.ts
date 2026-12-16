@@ -1,3 +1,4 @@
+import { directTurnRoute } from '../../../native-chat/agent-session-timeline/direct-turn-metrics'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { getSessionDirectLaunch } from '../../../endpoint-profiles/direct-session-bindings'
 import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
@@ -304,7 +305,9 @@ export function claudeStructuredLaunchPart(
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
         readOnly: basis.readOnly,
-        ...(profile ? { directModel: profile.model } : {}),
+        ...(profile
+          ? { directModel: profile.model, directMetrics: directTurnRoute(profile, 'claude') }
+          : {}),
         // Neither the app's tool grants nor a profile credential should outlive the app.
         ...(delivered.appBound || profile ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),

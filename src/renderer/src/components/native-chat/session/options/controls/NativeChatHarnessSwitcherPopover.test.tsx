@@ -287,9 +287,9 @@ it('announces the pending effort and when the agent switch will apply', () => {
   render(<Harness initialPick={{ agent: 'codex', model: 'GPT-6.2-Sol', effort: 'xhigh' }} />)
   expect(
     screen
-      .getByRole('button', { name: 'GPT-6.2-Sol XHigh, Codex' })
+      .getByRole('button', { name: 'GPT-6.2-Sol X-High, Codex' })
       .getAttribute('aria-description')
-  ).toBe('Extra high. Switches to Codex for your next message')
+  ).toBe('X-High. Switches to Codex for your next message')
 
   cleanup()
   render(<Harness initialPick={{ agent: 'codex', model: 'GPT-6.2-Sol', effort: 'default' }} />)
@@ -547,7 +547,7 @@ it('shows the browsed agent effort and speed footer staged until a model is pick
   expect(footer?.className).toContain('h-[38px]')
   expect(footer?.childElementCount).toBeGreaterThan(0)
   const slider = screen.getByRole('slider', { name: 'Effort' })
-  expect(slider.getAttribute('aria-valuetext')).toBe('Extra high')
+  expect(slider.getAttribute('aria-valuetext')).toBe('X-High')
   expect(screen.getByRole('button', { name: 'Sonnet 5.5, Claude' })).toBeTruthy()
 
   // Adjusting effort and speed while browsing stages them locally without switching the active chat.
@@ -569,7 +569,7 @@ it('shows the browsed agent effort and speed footer staged until a model is pick
     { model: 'gpt-6.1-sol', effort: 'medium', serviceTier: 'fast' },
     'GPT-6.1-Sol'
   )
-  expect(screen.getByRole('button', { name: 'GPT-6.1-Sol Med, Codex' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'GPT-6.1-Sol Medium, Codex' })).toBeTruthy()
   expect(screen.getByRole('option', { name: 'GPT-6.1-Sol' }).getAttribute('data-current')).toBe(
     'true'
   )
@@ -597,7 +597,7 @@ it('discards staged browsed effort when switching back to the active tab without
   )
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   const slider = screen.getByRole('slider', { name: 'Effort' })
-  expect(slider.getAttribute('aria-valuetext')).toBe('Extra high')
+  expect(slider.getAttribute('aria-valuetext')).toBe('X-High')
   await act(async () => fireEvent.keyDown(slider, { key: 'ArrowLeft' }))
   expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
 
@@ -607,7 +607,7 @@ it('discards staged browsed effort when switching back to the active tab without
   expect(onSet).not.toHaveBeenCalled()
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(
-    'Extra high'
+    'X-High'
   )
   expect(onSwitchWithLabel).not.toHaveBeenCalled()
   expect(onSet).not.toHaveBeenCalled()
@@ -628,14 +628,14 @@ it('discards staged browsed effort on tab switch even after a refused model pick
   expect(screen.getByRole('button', { name: 'Sonnet 5.5, Claude' })).toBeTruthy()
 
   const slider = screen.getByRole('slider', { name: 'Effort' })
-  expect(slider.getAttribute('aria-valuetext')).toBe('Extra high')
+  expect(slider.getAttribute('aria-valuetext')).toBe('X-High')
   await act(async () => fireEvent.keyDown(slider, { key: 'ArrowLeft' }))
   expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
 
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Claude' })))
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(
-    'Extra high'
+    'X-High'
   )
 })
 
@@ -663,7 +663,7 @@ it('discards staged browsed effort when closing and reopening without picking a 
   await act(async () => fireEvent.keyDown(trigger, { key: 'ArrowDown' }))
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
   expect(screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')).toBe(
-    'Extra high'
+    'X-High'
   )
   expect(onSwitchWithLabel).not.toHaveBeenCalled()
   expect(onSet).not.toHaveBeenCalled()

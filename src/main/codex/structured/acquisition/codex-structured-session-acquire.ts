@@ -88,6 +88,8 @@ export async function acquireCodexStructuredSession(input: {
   const translator = createCodexSessionJournalTranslator({
     sink: acquireInput.events,
     account: () => account,
+    attempt,
+    sessions,
     localClock:
       acquireInput.launch?.location.executionHostId === 'local' &&
       acquireInput.launch.location.wslDistro === null,
@@ -96,9 +98,7 @@ export async function acquireCodexStructuredSession(input: {
     deps,
     primaryThreadId: () => primaryThreadId,
     dispatchEchoes,
-    subagentExecutions,
-    prompts: acquisition.prompts,
-    connection: () => acquisition.connection
+    subagentExecutions
   })
   let sharedServer = (): boolean => false
   const spawnIdentity = codexSpawnedProcessIdentity(acquireInput, deps, () => sharedServer())
@@ -131,6 +131,7 @@ export async function acquireCodexStructuredSession(input: {
       .catch((error: unknown) => {
         throw launchPreparationFailure(error)
       })
+    attempt.directMetrics = resolvedLaunch.directMetrics
     const { model, ...launchSettings } = resolvedLaunch
     const selectedModel =
       resolvedLaunch.directProvider?.model ??

@@ -129,7 +129,7 @@ export function NativeChatUserMessageRow({
       data-native-chat-rewind-item={rewind && !sending ? message.id : undefined}
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
       className={cn(
-        'group relative flex flex-col gap-0.5',
+        'group relative flex flex-col gap-0.5 @container/prompt',
         NATIVE_CHAT_ROW_LANDING_RING,
         from ? 'items-start' : 'items-end'
       )}
@@ -163,7 +163,7 @@ export function NativeChatUserMessageRow({
           onRefolded={onRefolded}
         />
       ) : (
-        <NativeChatUserBubble className="select-text">
+        <NativeChatUserBubble className="rounded-2xl border-transparent select-text @max-[28rem]/prompt:max-w-[92%] @max-[28rem]/prompt:px-3">
           {markdown ? (
             <>
               <NativeChatImageAttachments

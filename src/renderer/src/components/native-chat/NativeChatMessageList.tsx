@@ -147,6 +147,7 @@ export function NativeChatMessageList({
     isWorking: turnWorking,
     workingStartedAt,
     settledTurns,
+    responseTurns: turnBot || subagentId !== null ? undefined : settledTurns,
     thinking: useNativeChatTranscriptThinking(journalItems, latestTurn, subagentId !== null)
   })
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
@@ -308,6 +309,8 @@ export function NativeChatMessageList({
     slots: allSlots
   })
 
+  const showLiveMetrics =
+    subagentId === null && !session.returnToLive && ['claude', 'codex'].includes(session.agent)
   const rowContext = useNativeChatTranscriptRowContext({
     session,
     turnBot,
@@ -318,6 +321,7 @@ export function NativeChatMessageList({
     taskListPredecessors,
     expandedTurnIds,
     latestTurnKey,
+    responseTurns: subagentId === null ? settledTurns : undefined,
     deliveryNotices,
     runtimeContext,
     onToggleExpandedTurn: toggleExpandedTurn,
@@ -385,11 +389,7 @@ export function NativeChatMessageList({
                   ) : subagentId === null ? (
                     <NativeChatSwitchingAccountsLine agent={session.agent} />
                   ) : null}
-                  {subagentId === null &&
-                  !session.returnToLive &&
-                  latestTurn &&
-                  (session.agent === 'claude' || session.agent === 'codex') &&
-                  (latestTurn.turn.state === 'running' ? turnWorking : !working) ? (
+                  {turnWorking && latestTurn?.turn.state === 'running' && showLiveMetrics ? (
                     <NativeChatTurnMetrics
                       key={`${transcriptKey}:${latestTurn.itemId}`}
                       turn={latestTurn.turn}

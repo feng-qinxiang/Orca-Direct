@@ -14,6 +14,7 @@ export function useNativeChatTurnStatus({
   isWorking,
   workingStartedAt,
   settledTurns,
+  responseTurns,
   thinking = false
 }: {
   /** Each row's turn, as `nativeChatTurnMembership` places it. */
@@ -24,9 +25,11 @@ export function useNativeChatTurnStatus({
   workingStartedAt?: number | null
   /** Recorded durations (the host's journal or the transcript); they outrank what this client observed. */
   settledTurns?: NativeChatSettledTurns | null
+  responseTurns?: NativeChatSettledTurns
   /** Whether the turn is reasoning right now, derived from its journal content. */
   thinking?: boolean
 }): {
+  responseTurns?: NativeChatSettledTurns
   active: NativeChatTurnStatus | null
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
 } {
@@ -51,14 +54,24 @@ export function useNativeChatTurnStatus({
 
   // Stable identity keeps status-only renders from rebuilding transcript slots.
   return useMemo(
-    () =>
-      selectNativeChatTurnStatuses(timingByTurn, {
+    () => ({
+      responseTurns,
+      ...selectNativeChatTurnStatuses(timingByTurn, {
         activeTurnKey,
         isWorking,
         workingStartedAt,
         thinking,
         settledByTurn: settledTurns ?? undefined
-      }),
-    [timingByTurn, activeTurnKey, isWorking, workingStartedAt, thinking, settledTurns]
+      })
+    }),
+    [
+      responseTurns,
+      timingByTurn,
+      activeTurnKey,
+      isWorking,
+      workingStartedAt,
+      thinking,
+      settledTurns
+    ]
   )
 }

@@ -27,6 +27,7 @@ import { captureStructuredExecutionOptions } from '../options/structured-agent-s
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
 import {
+  refuseDirectTarget,
   refuseUnsupportedTargetPick,
   resolveAdmittedTargetSelection
 } from '../operations/structured-agent-session-target-selection'
@@ -99,6 +100,12 @@ export async function admitStructuredAgentSessionSend(
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
+  if (targetSelection?.direct !== undefined) {
+    const refusal = await refuseDirectTarget(context.deps, ctx.sessionId, targetSelection)
+    if (refusal) {
+      return { ok: false as const, refusal }
+    }
+  }
   if (
     targetSelection &&
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())

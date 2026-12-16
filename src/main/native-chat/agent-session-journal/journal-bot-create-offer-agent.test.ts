@@ -53,8 +53,8 @@ describe('a card that names its agent', () => {
       say
     )
     expect(withModelAndEffort).toMatchObject({
-      text: 'Opus 4.8 Med',
-      label: 'Runs on CLAUDE · Opus 4.8 Med'
+      text: 'Opus 4.8 Medium',
+      label: 'Runs on CLAUDE · Opus 4.8 Medium'
     })
     const withCatalogModel = botCreateOfferAgent(
       { agent: 'codex', launch: { model: 'gpt-5.6-sol', options: { effort: 'high' } } },
@@ -75,8 +75,8 @@ describe('a card that names its agent', () => {
       say
     )
     expect(withEffortOnly).toMatchObject({
-      text: 'CLAUDE · Med',
-      label: 'Runs on CLAUDE · Med'
+      text: 'CLAUDE · Medium',
+      label: 'Runs on CLAUDE · Medium'
     })
   })
 

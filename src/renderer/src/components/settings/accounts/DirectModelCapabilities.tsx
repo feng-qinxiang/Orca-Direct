@@ -1,3 +1,4 @@
+import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -21,7 +22,8 @@ export function DirectModelCapabilities({
   agents,
   patch,
   probe,
-  valid
+  valid,
+  onTest
 }: {
   draft: DirectDraft
   model: string
@@ -29,6 +31,7 @@ export function DirectModelCapabilities({
   patch: (change: DirectModelSettings) => void
   probe: DirectProfilesApi['probe']
   valid: boolean
+  onTest: (model: string, result: DirectProbe) => void
 }) {
   const t = useTranslate()
   const settings = directModelSettings(draft, model)
@@ -68,6 +71,9 @@ export function DirectModelCapabilities({
     if (!controller.signal.aborted) {
       running.current = null
       setResult(response)
+      if (response.status !== 'cancelled') {
+        onTest(model, response)
+      }
       setBusy(false)
     }
   }
@@ -93,19 +99,52 @@ export function DirectModelCapabilities({
         <Label htmlFor="direct-context">
           {t('accounts.direct.contextTokens', 'Context window (tokens)')}
         </Label>
-        <Input
-          className="w-32"
-          id="direct-context"
-          inputMode="numeric"
-          placeholder={String(settings?.reported?.context ?? unknown)}
-          value={settings?.context ?? ''}
-          onChange={(event) => {
-            const v = event.target.value
-            if (!v || (/^\d+$/.test(v) && Number(v) > 0 && Number(v) <= 1_000_000_000)) {
-              patch({ context: v ? Number(v) : undefined })
-            }
-          }}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SettingsSearchableSelect
+            compact
+            ariaLabel={t('directManager.context', 'Context presets')}
+            value={String(settings?.context ?? 'default')}
+            searchPlaceholder={t('directManager.context', 'Context presets')}
+            groups={[
+              {
+                key: 'sizes',
+                options: [
+                  { value: 'default', label: t('directManager.auto', 'Auto') },
+                  ...[
+                    ...new Set([
+                      128000,
+                      200000,
+                      256000,
+                      300000,
+                      400000,
+                      500000,
+                      800000,
+                      1000000,
+                      ...(settings?.context ? [settings.context] : [])
+                    ])
+                  ].map((n) => ({
+                    value: String(n),
+                    label: n === 1000000 ? '1M' : n % 1000 === 0 ? `${n / 1000}K` : String(n)
+                  }))
+                ]
+              }
+            ]}
+            onValueChange={(v) => patch({ context: v === 'default' ? undefined : Number(v) })}
+          />
+          <Input
+            className="w-32"
+            id="direct-context"
+            inputMode="numeric"
+            placeholder={String(settings?.reported?.context ?? unknown)}
+            value={settings?.context ?? ''}
+            onChange={(event) => {
+              const v = event.target.value
+              if (!v || (/^\d+$/.test(v) && Number(v) > 0 && Number(v) <= 1_000_000_000)) {
+                patch({ context: v ? Number(v) : undefined })
+              }
+            }}
+          />
+        </div>
       </div>
       {(['images', 'tools'] as const).map((field) => {
         const label =
@@ -146,6 +185,7 @@ export function DirectModelCapabilities({
         <>
           {agents.length > 1 && (
             <SettingsSegmentedControl
+              wrap
               ariaLabel={t('accounts.direct.testTool', 'Test with')}
               value={tool}
               options={agents.map((value) => ({ value, label: directAgents[value].label }))}

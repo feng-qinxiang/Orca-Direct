@@ -1,3 +1,10 @@
+import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  restoreJournalSqlFailure,
+  type JournalWriterSettled
+} from '../../agent-session-journal/journal-sql-failure'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
@@ -9,9 +16,18 @@ import { structuredTargetSelectionsEqual } from '../../../../shared/agent-sessio
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import {
+  agentSessionFailureFact,
+  type AgentSessionAgentSwitchFailureCause
+} from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureSentence,
+  agentSessionFailureWords
+} from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type {
+  StructuredAgentSessionCaller,
+  StructuredAgentSessionHostSession
+} from '../host/structured-agent-session-host-types'
 import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
@@ -23,7 +39,10 @@ import {
   providerDisplayName,
   queuedPickApprovalRefusal
 } from './structured-agent-session-provider-handoff'
-import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
+import {
+  hostSupportsTargetAgent,
+  type ProviderSwitchHostContext
+} from './structured-agent-session-provider-switch-commit'
 
 export function resolveAdmittedTargetSelection(
   params: {
@@ -50,6 +69,27 @@ export function resolveAdmittedTargetSelection(
       params.targetSelection ?? (inheritedFromStaged ? record.stagedTargetSelection : undefined),
     inheritedFromStaged
   }
+}
+
+export async function refuseDirectTarget(
+  deps: StructuredAgentSessionMutationContext['deps'],
+  sessionId: string,
+  target: StructuredAgentSessionTargetSelection
+) {
+  const record = deps.store.getRecord(sessionId)
+  const { directSwitchAllowed } = await import('../../../endpoint-profiles/direct-session-bindings')
+  if (
+    !record ||
+    !(deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) ||
+    !(await directSwitchAllowed(deps, record, target))
+  ) {
+    return refuse(
+      'agent_session_operation_invalid',
+      { reason: 'pickUnavailable' },
+      'The selected provider or model is no longer available.'
+    )
+  }
+  return null
 }
 
 export function refuseUnsupportedTargetPick(
@@ -90,7 +130,49 @@ export function refuseUnsupportedTargetPick(
   return null
 }
 
-export async function clearMatchingStagedTargetOnSwitchFailure(
+export async function failSwitch(
+  ctx: ProviderSwitchHostContext,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession,
+  record: AgentSessionRecord,
+  submission: AgentJournalSubmission,
+  toAgent: StructuredAgentId,
+  cause?: AgentSessionAgentSwitchFailureCause
+): Promise<'continue'> {
+  await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
+  const fence = record.lease.runtimeFence
+  const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
+  const words = agentSessionFailureWords(
+    agentSessionFailureFact('agentSwitchFailed', {
+      ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
+      neverReachedAgent: true
+    }),
+    { agentName, surface: 'rejection' }
+  )
+  if (submission.queuedMessageId !== undefined) {
+    await session.journal.resolveDispatch({
+      clientMessageId: submission.clientMessageId,
+      fence,
+      state: 'rejected',
+      ...words
+    })
+    return 'continue'
+  }
+  const select = { only: { clientMessageId: submission.clientMessageId, fence: submission.fence } }
+  const commit = await session.journal.write({
+    kind: 'hold-unsent',
+    fence,
+    hold: { cause: 'chatClosed', select, returned: words }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold-unsent returns the settled newest sequence or writer failure.
+  const result = commit.value as JournalWriterSettled<number | null>
+  if ('failure' in result) {
+    throw restoreJournalSqlFailure(result.failure)
+  }
+  return 'continue'
+}
+
+async function clearMatchingStagedTargetOnSwitchFailure(
   ctx: Pick<StructuredAgentSessionMutationContext, 'deps' | 'publishWorkChanged' | 'now'>,
   sessionId: string,
   record: { stagedTargetSelection?: StructuredAgentSessionTargetSelection },
@@ -163,7 +245,10 @@ export async function setStructuredAgentSessionTargetSelection(
           ctx.publish()
           return { ok: true as const, value: { stagedTargetSelection: null } }
         }
-        const pickRefusal = refuseUnsupportedTargetPick(context.deps, record, target.agent)
+        const pickRefusal =
+          refuseUnsupportedTargetPick(context.deps, record, target.agent) ??
+          (target.direct !== undefined &&
+            (await refuseDirectTarget(context.deps, ctx.sessionId, target)))
         if (pickRefusal) {
           return { ok: false as const, refusal: pickRefusal }
         }
@@ -175,7 +260,8 @@ export async function setStructuredAgentSessionTargetSelection(
         const staged: StructuredAgentSessionTargetSelection = {
           agent: target.agent,
           ...(filteredOptions ? { options: filteredOptions } : {}),
-          ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
+          ...(target.permissionMode ? { permissionMode: target.permissionMode } : {}),
+          ...(target.direct !== undefined ? { direct: target.direct } : {})
         }
         if (structuredTargetSelectionsEqual(record.stagedTargetSelection, staged)) {
           return { ok: true as const, value: { stagedTargetSelection: staged } }

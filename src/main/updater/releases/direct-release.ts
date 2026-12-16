@@ -43,7 +43,8 @@ export function directReleaseStatus(
   for (const name of [
     'Orca-Direct-macOS-arm64.zip',
     'Orca-Direct-Windows-x64-Setup.exe',
-    'SHA256SUMS.txt'
+    'SHA256SUMS.txt',
+    'Direct-update.json'
   ]) {
     if (
       !release.assets.some(

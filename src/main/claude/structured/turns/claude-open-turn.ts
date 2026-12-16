@@ -110,6 +110,12 @@ export class ClaudeOpenTurn {
       : AGENT_JOURNAL_THREAD_SCOPE
   }
 
+  observeRootText(at: number): void {
+    if (this.current) {
+      this.current.firstTextAt ??= at
+    }
+  }
+
   get startedAt(): number | null {
     return this.current?.startedAt ?? null
   }

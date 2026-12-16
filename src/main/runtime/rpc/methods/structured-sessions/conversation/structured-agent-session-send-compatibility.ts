@@ -21,7 +21,7 @@ import { typedByOf } from '../../../callers/rpc-caller-typed-by'
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
 export async function sendStructuredAgentSessionForClient(
   params: Parameters<StructuredAgentSessionHost['send']>[1] & {
-    targetSelection?: { agent: string }
+    targetSelection?: { agent: string; direct?: unknown }
   },
   context: RpcContext
 ) {
@@ -30,6 +30,9 @@ export async function sendStructuredAgentSessionForClient(
   }
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
   // A pick names the agent the chat will run next, so this client must be able to use it.
+  if (params.targetSelection?.direct !== undefined && context.caller?.kind !== 'desktop') {
+    throw new Error('Select this provider on the local desktop.')
+  }
   if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
     requireStructuredAgentAudience(context, params.targetSelection.agent)
   }

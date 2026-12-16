@@ -263,6 +263,7 @@ export function applyAgentSessionRecordCommand(
     case 'pooled-run-part-ended':
       next = withEndedPooledRunPart(record, command.workload)
       break
+    case 'direct-route-saved':
     case 'commit-provider-switch':
     case 'clear-provider-handoff':
     case 'staged-target-selection':

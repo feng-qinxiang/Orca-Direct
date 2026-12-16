@@ -34,6 +34,18 @@ export function createClaudeSessionJournalTranslator(
         sink,
         delivery: attempt.delivery,
         account: () => attempt.launch?.account,
+        turnRoute: () => {
+          const session = currentSession()
+          const route = attempt.launch?.directMetrics
+          return {
+            ...route,
+            model:
+              route?.model ??
+              session?.appliedInputOptions.get('model') ??
+              session?.reportedOptions.model,
+            effort: route?.effort ?? session?.appliedInputOptions.get('effort')
+          }
+        },
         externalAuth: () => currentSession()?.usesExternalAuth === true,
         model: () => {
           const session = currentSession()

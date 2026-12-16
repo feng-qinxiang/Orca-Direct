@@ -83,6 +83,9 @@ export function journalClaudeStream(
     delta || thinking ? claudeStreamTurnSource(message) : claudeStreamTurnStartSource(message)
   ctx.turn.ensureOpen(message, source, observedAt)
   if (delta) {
+    if (message.parent_tool_use_id === null && delta.text.length > 0) {
+      ctx.turn.observeRootText(observedAt)
+    }
     ctx.streamedText.append(delta.identity, delta.text, delta.parentToolUseId)
   }
   return placed || delta !== null || thinking

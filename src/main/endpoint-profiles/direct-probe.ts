@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import {
   directModelAllowed,
-  directModelSettings,
   directProtocol,
   type DirectAgent,
   type DirectDraft,
@@ -10,6 +9,7 @@ import {
 } from '../../shared/agent-accounts/direct-profiles'
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
 import { agent, model } from './direct-store'
+import { applyDirectOptions } from './direct-request-options'
 import { directBaseUrl, directHeaders, directKey, parseDraft } from './direct-launch'
 
 function textRequest(protocol: DirectAgent, id: string, text: string, limit?: number) {
@@ -88,6 +88,7 @@ function textRequest(protocol: DirectAgent, id: string, text: string, limit?: nu
                   .join('')
           )
       }
+    case 'dsh':
     case 'opencode':
     case 'opencode2':
       return {
@@ -135,9 +136,8 @@ export async function requestDirectText(
     generation?.text ?? 'Reply OK.',
     generation?.limit
   )
-  const effort = directModelSettings(draft, id)?.effort
-  if (protocol !== selected && effort && effort !== 'follow') {
-    Object.assign(body, { reasoning_effort: effort })
+  if (selected === 'claude' || selected === 'codex' || selected === 'dsh') {
+    applyDirectOptions(selected, draft, id, body)
   }
   const key = await directKey(draft)
   const headers = directHeaders(protocol, draft.auth, key)

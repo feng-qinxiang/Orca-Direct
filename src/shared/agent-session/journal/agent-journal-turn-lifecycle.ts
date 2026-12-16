@@ -9,6 +9,19 @@ export const AGENT_JOURNAL_TURN_LIFECYCLE_STATES = [
 ] as const
 export type AgentJournalTurnLifecycleState = (typeof AGENT_JOURNAL_TURN_LIFECYCLE_STATES)[number]
 
+export type AgentTurnMetrics = {
+  model?: string
+  provider?: string
+  effort?: string
+  firstTextAt?: number
+  apiMs?: number
+  /** Includes cached input and cache writes. */
+  inputTokens?: number
+  cachedTokens?: number
+  cacheWriteTokens?: number
+  estimatedUsd?: number
+}
+
 export type AgentJournalTurnLifecycle = {
   turnId: string
   state: AgentJournalTurnLifecycleState
@@ -29,6 +42,7 @@ export type AgentJournalTurnLifecycle = {
   durationMs?: number
   /** Provider-reported main-loop output across this turn only. */
   outputTokens?: number
+  metrics?: AgentTurnMetrics
   /** What the provider said about its context window during or after this turn.
    *  Usually written by a later revision, since the provider answers after the end. */
   contextUsage?: AgentSessionContextUsage

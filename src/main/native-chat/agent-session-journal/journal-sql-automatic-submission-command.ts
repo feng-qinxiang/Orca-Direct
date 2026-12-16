@@ -76,6 +76,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     : undefined
   if (
     !card ||
+    (!selection.cardPicksApply && card.targetSelection?.direct !== undefined) ||
     (steer &&
       (!selection.child?.ready ||
         selection.child.closing ||

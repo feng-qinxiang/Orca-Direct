@@ -104,7 +104,7 @@ export function NativeChatWorkingStatus({
     workedSeconds != null && onToggleExpanded ? (
       <ChevronRight
         className={cn(
-          'size-3.5 transition-transform motion-reduce:transition-none',
+          'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
           expanded && 'rotate-90'
         )}
         aria-hidden="true"
@@ -127,7 +127,7 @@ export function NativeChatWorkingStatus({
         data-native-chat-turn-status="settled"
         className={cn(
           className,
-          'w-full text-left hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+          'w-full rounded-md text-left hover:bg-accent/20 hover:text-chat-foreground-strong after:ms-2 after:h-px after:flex-1 after:bg-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
         )}
         aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
         aria-expanded={expanded}

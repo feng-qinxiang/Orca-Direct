@@ -7,7 +7,6 @@ import {
 } from '../../shared/agent-accounts/direct-profiles'
 import { isAgentSessionId } from '../../shared/agent-session/identity/agent-session-id'
 import { agentSessionNeverStarted } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
 import { isUnsettledQueuedMessage } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -15,6 +14,7 @@ import { broadcastToFullWindowsOrFallback } from '../host/full-window-broadcast-
 import { agent, readDirectChatStore, readDirectStore } from './direct-store'
 import {
   assertChatReleased,
+  directSessionEligible,
   chatSelection,
   checkChatChange,
   saveChatSelection
@@ -34,17 +34,7 @@ export async function directChat(
   const { deps } = host
   function eligible(sessionId: string) {
     const record = deps.store.getRecord(sessionId)
-    if (
-      !record ||
-      record.provider !== name ||
-      !isNativeLocalLocation(record.location) ||
-      deps.store.readOnly ||
-      !deps.store.isSessionTabVisible(sessionId) ||
-      deps.sessionMembershipCurrent?.(sessionId) === false ||
-      deps.isBotHome?.(record.location.workspaceId) ||
-      deps.toolFreeSession?.(sessionId) ||
-      getStructuredAgentSessionHost() !== host
-    ) {
+    if (!record || record.provider !== name || !directSessionEligible(deps, record)) {
       return null
     }
     return record
@@ -54,7 +44,8 @@ export async function directChat(
     return null
   }
   const store = await (change === undefined ? readDirectChatStore() : readDirectStore())
-  const selected = chatSelection(store, name, id, !agentSessionNeverStarted(record))
+  const stored = chatSelection(store, name, id, !agentSessionNeverStarted(record))
+  const selected = record.directSelection === undefined ? stored : record.directSelection
   function compatible({ profiles, tasks }: DirectState) {
     const choice = tasks?.polish
     const site = profiles.find((p) => p.id === choice?.id)
@@ -68,7 +59,8 @@ export async function directChat(
       polish,
       profiles: profiles
         .map((p) => ({ ...p, models: directModelsForTool(p, name) }))
-        .filter((p) => p.models.length > 0)
+        .filter((p) => p.models.length > 0),
+      availableProfiles: profiles.filter((profile) => !profile.disabled)
     }
   }
   if (!eligible(id)) {
@@ -110,6 +102,8 @@ export async function directChat(
     const work = await host.currentWork(id)
     if (
       !current ||
+      current.providerSwitchedAtFence !== record.providerSwitchedAtFence ||
+      (current.directSelection === undefined) !== (record.directSelection === undefined) ||
       current.lease.claimStatus !== 'released' ||
       host.agentRunning(id) ||
       !work ||
@@ -135,9 +129,16 @@ export async function directChat(
       name,
       id,
       !agentSessionNeverStarted(current),
-      expected,
-      choice
+      record.directSelection === undefined ? expected : stored,
+      choice,
+      expectedFence === undefined
     )
+    if (record.directSelection !== undefined && record.providerSwitchedAtFence !== undefined) {
+      await deps.store.updateRecord(id, {
+        kind: 'direct-route-saved',
+        switchFence: record.providerSwitchedAtFence
+      })
+    }
     broadcastToFullWindowsOrFallback(null, 'directProfiles:chatChanged', id)
     return {
       ...compatible(next),

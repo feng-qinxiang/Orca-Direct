@@ -105,6 +105,7 @@ function withoutLifecycle(turn: AgentJournalTurnItem) {
     completedAt: _completedAt,
     durationMs: _durationMs,
     outputTokens: _outputTokens,
+    metrics: _metrics,
     ...kept
   } = turn
   return kept

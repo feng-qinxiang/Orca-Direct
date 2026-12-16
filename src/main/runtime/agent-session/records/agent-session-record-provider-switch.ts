@@ -22,6 +22,7 @@ export type AgentSessionProviderSwitchCommit = {
   accountHome: AgentSessionAccountHome
   options?: Record<string, string>
   permissionMode?: string
+  direct?: StructuredAgentSessionTargetSelection['direct']
   handoff?: AgentSessionProviderHandoff
   /** The transcript divider this switch owes; absent when the chat had no history. */
   divider?: AgentSessionHarnessSwitchRow
@@ -90,8 +91,10 @@ export function commitAgentSessionProviderSwitch(
     providerSwitchDivider: _previousDivider,
     providerConversationTitle: _previousProviderTitle,
     stagedTargetSelection: previousStaged,
+    directSelection: _previousRoute,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
+  const route = commit.direct === undefined ? {} : { directSelection: commit.direct }
   const keptStaged =
     previousStaged && previousStaged.agent !== commit.provider
       ? { stagedTargetSelection: previousStaged }
@@ -120,6 +123,7 @@ export function commitAgentSessionProviderSwitch(
       lease: nextLease,
       ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
+      ...route,
       ...keptStaged,
       ...divider,
       updatedAt: commit.now
@@ -142,6 +146,7 @@ export function commitAgentSessionProviderSwitch(
     ...(cleanOptions ? { options: cleanOptions } : {}),
     ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
     ...(commit.handoff ? { providerHandoff: commit.handoff } : {}),
+    ...route,
     ...keptStaged,
     ...divider,
     updatedAt: commit.now
@@ -161,6 +166,7 @@ export function clearAgentSessionProviderHandoff(
 
 export type AgentSessionProviderSwitchCommand =
   | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
+  | { kind: 'direct-route-saved'; switchFence: number }
   | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
   | {
       kind: 'staged-target-selection'
@@ -175,6 +181,13 @@ export function applyAgentSessionProviderSwitchCommand(
 ): AgentSessionRecord {
   if (command.kind === 'commit-provider-switch') {
     return commitAgentSessionProviderSwitch(record, command.commit)
+  }
+  if (command.kind === 'direct-route-saved') {
+    if (record.providerSwitchedAtFence !== command.switchFence) {
+      return record
+    }
+    const { directSelection: _saved, ...rest } = record
+    return rest
   }
   if (command.kind === 'clear-provider-handoff') {
     return command.expectedSwitchFence === undefined ||

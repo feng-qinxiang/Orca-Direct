@@ -22,25 +22,29 @@ export function DirectProtocols({
         <legend className="text-sm font-medium">
           {t('accounts.direct.tools', 'Supported tools and protocols')}
         </legend>
-        {agents.map((a) => (
-          <Label key={a} className="flex items-center">
-            <Checkbox
-              checked={draft.agents.includes(a)}
-              onCheckedChange={(v) =>
-                setDraft({
-                  ...draft,
-                  agents: v === true ? [...draft.agents, a] : draft.agents.filter((k) => k !== a)
-                })
-              }
-            />
-            {directAgents[a].label}
-            <span className="text-xs text-muted-foreground">
-              {draft.chatCompletions && (a === 'claude' || a === 'codex')
-                ? directAgents.opencode.protocol
-                : directAgents[a].protocol}
-            </span>
-          </Label>
-        ))}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2">
+          {agents.map((a) => (
+            <Label key={a} className="flex items-center">
+              <Checkbox
+                checked={draft.agents.includes(a)}
+                onCheckedChange={(v) =>
+                  setDraft({
+                    ...draft,
+                    agents: v === true ? [...draft.agents, a] : draft.agents.filter((k) => k !== a)
+                  })
+                }
+              />
+              <span className="min-w-0">
+                {directAgents[a].label}
+                <span className="block text-xs text-muted-foreground">
+                  {draft.chatCompletions && (a === 'claude' || a === 'codex')
+                    ? directAgents.opencode.protocol
+                    : directAgents[a].protocol}
+                </span>
+              </span>
+            </Label>
+          ))}
+        </div>
       </fieldset>
       {draft.agents.some((a) => a === 'claude' || a === 'codex') && (
         <Label className="flex items-center">

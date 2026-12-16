@@ -13,6 +13,8 @@ export const bindingSchema = lazyZodSchema(() => z.strictObject({ id: z.uuid(), 
 export const chatBinding = lazyZodSchema(() =>
   bindingSchema.extend({
     effort: z.enum(directEfforts).optional(),
+    context: z.number().int().positive().max(1_000_000_000).optional(),
+    fast: z.boolean().optional(),
     subagent: bindingSchema.optional()
   })
 )

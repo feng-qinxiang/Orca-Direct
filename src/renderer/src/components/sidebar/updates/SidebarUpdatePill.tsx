@@ -99,7 +99,7 @@ export function SidebarUpdatePill() {
     v.appVer && !['dl', 'prep', 'fail'].includes(v.appKind) ? `v${v.appVer}` : notice?.status
   const appBtn =
     v.appKind === 'avail'
-      ? t('agentCliUpdate.update', 'Update')
+      ? v.action?.label
       : v.appKind === 'ready'
         ? t('sidebarPill.restart', 'Restart')
         : t('sidebarPill.details', 'Details')

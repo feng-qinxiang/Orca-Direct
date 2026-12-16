@@ -87,6 +87,7 @@ export function resolveHarnessSwitchCurrent(args: {
       ...hostStaged,
       ...(localCurrent?.agent === hostStaged.agent &&
       localCurrent.options?.model === hostStaged.options?.model &&
+      localCurrent.direct?.id === hostStaged.direct?.id &&
       localCurrent.modelLabel
         ? { modelLabel: localCurrent.modelLabel }
         : {}),
@@ -102,6 +103,7 @@ export function sendableTargetSelection(
   return {
     agent: picked.agent,
     ...(picked.options ? { options: picked.options } : {}),
-    ...(picked.permissionMode ? { permissionMode: picked.permissionMode } : {})
+    ...(picked.permissionMode ? { permissionMode: picked.permissionMode } : {}),
+    ...(picked.direct !== undefined ? { direct: picked.direct } : {})
   }
 }

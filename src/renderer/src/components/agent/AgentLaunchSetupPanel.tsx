@@ -90,7 +90,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const { entry, draft, getDraft, disabled, search, browsing = false, mode = 'launch' } = props
   const frame = props.frame ?? unframed
   const density = props.density ?? 'model'
-  const isSwitcher = density === 'switcher'
+  const isSwitcher = density === 'switcher' || !!search?.modelsOnly
   const t = useTranslate()
   const footer = useRef<AgentLaunchSetupFooterHandle>(null)
   const enterPick = useRef(false)
@@ -371,7 +371,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           <AgentLaunchSetupSelectFooter
             {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
             {...{ density, onEdit: editDraft }}
-            effortSlot={isSwitcher ? null : props.effortSlot}
+            effortSlot={props.effortSlot}
           >
             {props.children}
           </AgentLaunchSetupSelectFooter>

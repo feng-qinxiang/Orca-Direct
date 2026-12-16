@@ -1,323 +1,341 @@
+import { useEffect, useRef, useState } from 'react'
+import { ChevronRight, Plus } from 'lucide-react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { matchesSettingsSearch } from '../search/settings-search'
-import { getDirectSearchEntries } from './accounts-direct-search'
-import { DirectModelEditor } from './DirectModelEditor'
-import { DirectModelRows } from './DirectModelRows'
-import { useEffect, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DirectProtocols } from './DirectProtocols'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import { Switch } from '@/components/ui/switch'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import {
   directAgents,
-  directAgentIds as agents,
-  type DirectAgent,
-  type DirectDraft,
+  directProtocol,
+  directModelSettings,
+  type DirectProfile,
   type DirectProfilesApi,
+  type DirectProbe,
   type DirectState
 } from '../../../../../shared/agent-accounts/direct-profiles'
-import { SettingsRow } from '../form-controls/SettingsFormControls'
-import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
+import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-
-const empty: DirectDraft = {
-  name: '',
-  baseUrl: '',
-  agents: ['claude', 'codex'],
-  auth: 'bearer',
-  models: []
-}
+import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
+import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
+import { getDirectSearchEntries } from './accounts-direct-search'
+import { DirectModelRows, DirectTaskRows } from './DirectModelRows'
+import { DirectProfileDetail } from './DirectProfileDetail'
+import { SortableAccountRows } from './sortable-account-rows'
 
 export function LocalDirectProfiles({ searchQuery }: { searchQuery: string }) {
   const api = window.api?.directProfiles
   return api &&
     !isWebClientLocation() &&
     matchesSettingsSearch(searchQuery, getDirectSearchEntries()) ? (
-    <DirectProfilesSection api={api} />
+    <DirectProfilesSection api={api} searching={!!searchQuery.trim()} />
   ) : null
 }
 
+type Test = { profile: DirectProfile; model: string; result: DirectProbe }
+
 export function DirectProfilesSection({
-  api
+  api,
+  searching = false
 }: {
-  api: Omit<DirectProfilesApi, 'chat'>
-}): React.JSX.Element {
+  api: Omit<DirectProfilesApi, 'chat' | 'favorite'>
+  searching?: boolean
+}) {
   const t = useTranslate()
+  const [localOpen, setLocalOpen] = useState<boolean>()
   const [state, setState] = useState<DirectState>()
-  const [draft, setDraft] = useState<DirectDraft>()
-  const [models, setModels] = useState('')
+  const [editor, setEditor] = useState<{ original?: DirectProfile }>()
   const [busy, setBusy] = useState(false)
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [confirm, setConfirm] = useState(false)
-  const [source, setSource] = useState<DirectAgent>()
-  function edit(value?: DirectDraft): void {
-    setDraft(value)
-    setModels(value?.models.join('\n') ?? '')
-    setSource(undefined)
+  const [tests, setTests] = useState<Record<string, Test>>({})
+  const sequence = useRef(0)
+  const root = useRef<HTMLDivElement>(null)
+  function edit(next?: typeof editor) {
     setError('')
-    setConfirm(false)
+    setEditor(next)
+    root.current?.scrollIntoView({ block: 'start' })
   }
+  const reveal = useSettingsTargetReveal<HTMLButtonElement>(() => {
+    if (!busy) {
+      edit({})
+    }
+  })
   function showError(reason: unknown): void {
     setError(
-      reason instanceof Error
-        ? reason.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-        : t('accounts.direct.error', 'Could not update providers.')
+      reason === ''
+        ? ''
+        : reason instanceof Error
+          ? reason.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+          : t('accounts.direct.error', 'Could not update providers.')
     )
   }
   useEffect(() => {
-    let active = true
-    void api.list().then(
-      (data) => {
-        if (active) {
-          setState(data)
+    let mounted = true
+    function refresh() {
+      const version = ++sequence.current
+      void api.list().then(
+        (data) => {
+          if (mounted && version === sequence.current) {
+            setState(data)
+          }
+        },
+        (reason) => {
+          if (mounted && version === sequence.current) {
+            setError(String(reason))
+          }
         }
-      },
-      (reason) => {
-        if (active) {
-          setError(String(reason))
-        }
-      }
-    )
+      )
+    }
+    const unsubscribe = api.onChanged?.(refresh)
+    if (!unsubscribe) {
+      window.addEventListener('orca-direct-profiles-changed', refresh)
+    }
+    refresh()
     return () => {
-      active = false
+      mounted = false
+      unsubscribe?.()
+      window.removeEventListener('orca-direct-profiles-changed', refresh)
     }
   }, [api])
-  async function update(task: Promise<DirectState>): Promise<void> {
+  async function update(task: Promise<DirectState>) {
+    const version = ++sequence.current
     setBusy(true)
-    try {
-      setState(await task)
-      window.dispatchEvent(new Event('orca-direct-profiles-changed'))
-      edit()
-    } catch (reason) {
-      showError(reason)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const original = state?.profiles.find((p) => p.id === draft?.id)
-  const canKeep = original && draft?.baseUrl.trim().replace(/\/+$/, '') === original.baseUrl
-  const data = draft && {
-    ...draft,
-    apiKey: draft.apiKey?.trim() || undefined,
-    models: [...new Set(models.split(/[\s,，]+/).filter(Boolean))]
-  }
-  const valid = Boolean(
-    data?.name.trim() && data.baseUrl.trim() && data.agents.length && (canKeep || data.apiKey)
-  )
-  const queryTool = source && draft?.agents.includes(source) ? source : draft?.agents[0]
-  async function fetchModels(): Promise<void> {
-    if (!data || !queryTool) {
-      return
-    }
-    setLoading(true)
     setError('')
     try {
-      const found = await api.models(data, queryTool)
-      const modelSettings = { ...data.modelSettings }
-      for (const { model, reported } of found) {
-        if (reported || modelSettings[model]?.reported) {
-          modelSettings[model] = { ...modelSettings[model], reported }
-        }
+      const next = await task
+      if (version === sequence.current) {
+        setState(next)
       }
-      setDraft({ ...data, modelSettings })
-      setModels([...new Set([...data.models, ...found.map((item) => item.model)])].join('\n'))
+      if (!api.onChanged) {
+        window.dispatchEvent(new Event('orca-direct-profiles-changed'))
+      }
+      if (editor) {
+        edit()
+      }
     } catch (reason) {
       showError(reason)
-    } finally {
-      setLoading(false)
     }
+    setBusy(false)
   }
-  const search = t('accounts.direct.search', 'Search providers or models')
+  const original = editor?.original
+  const latest = original && state?.profiles.find((p) => p.id === original.id)
   return (
-    <SettingsGroup
-      id="accounts-direct"
-      title={t('accounts.direct.title', 'Custom providers and models')}
-      description={t(
-        'accounts.direct.description',
-        'Local chats remember the provider and model used on first launch; older unbound chats keep their existing route. Keys are protected by macOS Keychain or Windows DPAPI.'
-      )}
-      action={
-        !draft && (
-          <Button size="sm" variant="outline" disabled={busy || !state} onClick={() => edit(empty)}>
-            {t('accounts.direct.add', 'Add provider')}
-          </Button>
-        )
-      }
-    >
-      {state?.profiles.map((p) => (
-        <SettingsRow
-          key={p.id}
-          label={p.name}
-          description={
-            <span className="break-all">
-              {p.baseUrl}
-              {p.chatCompletions ? ` · ${directAgents.opencode.protocol}` : ''}
-            </span>
-          }
-          control={
-            <Button variant="ghost" size="sm" onClick={() => edit(p)} disabled={busy || !!draft}>
-              {t('menu.edit', 'Edit')}
-            </Button>
-          }
+    <div ref={root} className="space-y-5">
+      {editor ? (
+        <DirectProfileDetail
+          api={api}
+          original={original}
+          stale={!!original && JSON.stringify(original) !== JSON.stringify(latest)}
+          busy={busy}
+          onError={showError}
+          error={error}
+          onCancel={() => edit()}
+          onRemove={(id) => void update(api.remove(id))}
+          onSave={(draft) => void update(original ? api.save(draft, original) : api.save(draft))}
+          onTest={(model, result) => {
+            if (original) {
+              setTests((prev) => ({ ...prev, [original.id]: { profile: original, model, result } }))
+            }
+          }}
         />
-      ))}
-      {draft && data && (
-        <fieldset
-          disabled={busy || loading}
-          data-settings-row=""
-          className="min-w-0 space-y-4 py-4"
-        >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="direct-name">{t('accounts.direct.name', 'Provider name')}</Label>
-              <Input
-                id="direct-name"
-                maxLength={96}
-                value={draft.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="direct-base">{t('accounts.direct.address', 'API base URL')}</Label>
-              <Input
-                id="direct-base"
-                type="url"
-                placeholder={t('accounts.direct.example', 'https://api.example.com/v1')}
-                autoComplete="off"
-                value={draft.baseUrl}
-                onChange={(e) => {
-                  const modelSettings = { ...draft.modelSettings }
-                  for (const [id, settings] of Object.entries(modelSettings)) {
-                    if (settings.reported) {
-                      modelSettings[id] = { ...settings, reported: undefined }
-                    }
-                  }
-                  setDraft({ ...draft, modelSettings, baseUrl: e.target.value, apiKey: undefined })
-                }}
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="direct-key">{t('accounts.direct.key', 'API key')}</Label>
-            <Input
-              id="direct-key"
-              type="password"
-              autoComplete="new-password"
-              spellCheck={false}
-              value={draft.apiKey ?? ''}
-              placeholder={
-                canKeep
-                  ? t('accounts.direct.keep', 'Leave blank to keep the current key')
-                  : undefined
-              }
-              onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
-            />
-          </div>
-          <DirectProtocols draft={draft} setDraft={setDraft} />
-          <div className="flex flex-wrap items-center gap-2">
-            <Label className="mr-auto" htmlFor="direct-models">
-              {t('accounts.direct.models', 'Model IDs, one per line')}
-            </Label>
-            {queryTool && draft.agents.length > 1 && (
-              <SettingsSearchableSelect
-                compact
-                fitValue
-                ariaLabel={t('accounts.direct.fetch', 'Load models')}
-                searchPlaceholder={search}
-                groups={[
-                  {
-                    key: 'protocol',
-                    options: draft.agents.map((a) => ({ value: a, label: directAgents[a].label }))
-                  }
-                ]}
-                value={queryTool}
-                onValueChange={(v) => setSource(agents.find((agent) => agent === v))}
-              />
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!valid}
-              onClick={() => void fetchModels()}
-            >
-              {loading
-                ? t('accounts.direct.loading', 'Loading models…')
-                : t('accounts.direct.fetch', 'Load models')}
-            </Button>
-          </div>
-          <Textarea
-            id="direct-models"
-            spellCheck={false}
-            className="max-h-48"
-            variant="code"
-            value={models}
-            onChange={(e) => setModels(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'accounts.direct.manual',
-              'You can also enter IDs manually. Confirm that the provider supports the selected protocols.'
-            )}
-          </p>
-          {data.models.length > 0 && (
-            <DirectModelEditor draft={data} setDraft={setDraft} probe={api.probe} valid={valid} />
-          )}
-          {confirm && (
-            <p role="alert" className="text-sm text-destructive">
-              {t(
-                'accounts.direct.confirm',
-                'Remove this provider? Its tools will reset to system defaults. Linked chats will need a new selection before resuming.'
-              )}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            {original && (
+      ) : (
+        <>
+          <SettingsGroup
+            id="accounts-direct"
+            title={t('directManager.upstreams', 'Upstreams')}
+            wrapAction
+            action={
               <Button
-                className="mr-auto"
+                id="accounts-direct-add"
+                ref={reveal}
                 size="sm"
-                variant={confirm ? 'destructive' : 'ghost'}
-                onClick={() => (confirm ? void update(api.remove(original.id)) : setConfirm(true))}
+                variant="outline"
+                disabled={busy || !state}
+                onClick={() => edit({})}
               >
-                {t('common.delete', 'Delete')}
+                <Plus />
+                {t('accounts.direct.add', 'Add provider')}
               </Button>
+            }
+          >
+            {error && (
+              <p role="alert" className="py-3 text-sm text-destructive">
+                {error}
+              </p>
             )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => (confirm ? setConfirm(false) : edit())}
-            >
-              {t('common.cancel', 'Cancel')}
-            </Button>
-            {!confirm && (
-              <Button
-                size="sm"
-                disabled={!valid || !data.models.length}
-                onClick={() => void update(api.save(data))}
-              >
-                {t('common.save', 'Save')}
-              </Button>
+            {state && (
+              <>
+                <SortableAccountRows
+                  t={t}
+                  accounts={state.profiles}
+                  reorder={{
+                    label: (p) => p.name,
+                    showHandle: true,
+                    saving: busy,
+                    move: (ids) => void update(api.reorder(ids))
+                  }}
+                  renderAccount={(profile, handle) => (
+                    <ProviderRow
+                      profile={profile}
+                      disabled={busy}
+                      handle={handle}
+                      onEdit={() => edit({ original: profile })}
+                      test={tests[profile.id]}
+                      onEnabled={(enabled) => void update(api.setEnabled(profile.id, enabled))}
+                    />
+                  )}
+                />
+                {!state.profiles.length && (
+                  <p
+                    data-settings-row=""
+                    className="py-3 text-settings-detail text-muted-foreground"
+                  >
+                    {t(
+                      'directManager.empty',
+                      'Add a provider to use your own models for chats and AI actions.'
+                    )}
+                  </p>
+                )}
+              </>
             )}
-          </div>
-        </fieldset>
+          </SettingsGroup>
+          {state && (
+            <>
+              <SettingsGroup>
+                <SettingsGroupDisclosure
+                  label={t('directManager.localConfig', 'Local configuration')}
+                  flush
+                  forceOpen={searching}
+                  open={localOpen ?? !state.profiles.length}
+                  onOpenChange={setLocalOpen}
+                >
+                  <DirectModelRows
+                    state={state}
+                    disabled={busy}
+                    select={(agent, selection) => void update(api.select(agent, selection))}
+                  />
+                </SettingsGroupDisclosure>
+              </SettingsGroup>
+              <DirectTaskRows
+                state={state}
+                disabled={busy}
+                selectTask={(task, choice) => void update(api.selectTask(task, choice))}
+              />
+            </>
+          )}
+        </>
       )}
-      {error && (
-        <p role="alert" className="py-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      {state &&
-        (state.profiles.length > 0 || Object.keys(state.tasks ?? {}).length > 0) &&
-        !draft && (
-          <DirectModelRows
-            state={state}
-            disabled={busy}
-            selectTask={(task, choice) => void update(api.selectTask(task, choice))}
-            select={(agent, selection) => void update(api.select(agent, selection))}
-          />
+    </div>
+  )
+}
+
+function ProviderRow({
+  profile,
+  handle,
+  disabled,
+  test,
+  onEdit,
+  onEnabled
+}: {
+  profile: DirectProfile
+  handle: React.ReactNode
+  disabled: boolean
+  test?: Test
+  onEdit: () => void
+  onEnabled: (v: boolean) => void
+}) {
+  const t = useTranslate()
+  const protocols = new Set(
+    profile.agents.flatMap((tool) =>
+      profile.models.length
+        ? profile.models.flatMap((id) => {
+            const allowed = directModelSettings(profile, id)?.agents
+            return allowed && !allowed.includes(tool)
+              ? []
+              : [directAgents[directProtocol(profile, tool, id)].protocol]
+          })
+        : [directAgents[directProtocol(profile, tool, '')].protocol]
+    )
+  )
+  const active = !profile.disabled
+  const sample = test && JSON.stringify(profile) === JSON.stringify(test.profile) ? test : undefined
+  return (
+    <div
+      data-settings-row=""
+      className="@container/site relative flex min-w-0 items-center gap-2 py-2.5 pl-7"
+    >
+      {handle}
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onEdit}
+        className={cn(
+          'flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+          !active && 'text-muted-foreground'
         )}
-    </SettingsGroup>
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'size-1.5 shrink-0 rounded-full',
+            active ? 'bg-status-success' : 'bg-muted-foreground/50'
+          )}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            {profile.icon ? (
+              <span className="max-w-12 truncate text-sm">{profile.icon}</span>
+            ) : (
+              <AgentIcon agent={profile.agents[0]} size={15} />
+            )}
+            <span className="truncate text-sm font-medium">{profile.name}</span>
+            {[...protocols].map((p) => (
+              <Badge key={p} variant="accountRuntimeTag">
+                {p}
+              </Badge>
+            ))}
+          </span>
+          <span className="mt-0.5 flex gap-1 text-settings-detail text-muted-foreground">
+            <span className="truncate">{URL.parse(profile.baseUrl)?.host ?? profile.baseUrl}</span>
+            <span className="shrink-0">
+              ·{' '}
+              {t('directManager.modelsCount', '{{value}} models', { value: profile.models.length })}
+            </span>
+          </span>
+        </span>
+        {sample && (
+          <span
+            title={sample.model}
+            className={cn(
+              'w-full truncate text-right text-settings-detail tabular-nums @[22rem]/site:w-auto @[22rem]/site:max-w-1/3',
+              sample.result.status === 'ok' ? 'text-muted-foreground' : 'text-destructive'
+            )}
+          >
+            <span className="sr-only">{sample.model} · </span>
+            {sample.result.status === 'ok'
+              ? t('accounts.direct.probeTime', '{{value}} ms', { value: sample.result.ms })
+              : t('directManager.failed', 'Test failed')}
+          </span>
+        )}
+      </button>
+      <Switch
+        size="compact"
+        disabled={disabled}
+        checked={active}
+        onCheckedChange={onEnabled}
+        aria-label={t('directManager.enable', 'Enable {{name}}', { name: profile.name })}
+      />
+      <Button
+        size="icon-xs"
+        variant="ghost"
+        disabled={disabled}
+        onClick={onEdit}
+        aria-label={t('directManager.edit', 'Edit {{name}}', { name: profile.name })}
+      >
+        <ChevronRight />
+      </Button>
+    </div>
   )
 }

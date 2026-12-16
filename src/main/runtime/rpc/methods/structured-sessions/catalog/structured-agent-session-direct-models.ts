@@ -1,6 +1,6 @@
+import { directEffort, directOptions } from '../../../../../../shared/agent-accounts/direct-options'
 import {
   directCapabilities,
-  directEffort,
   directModelSettings,
   type DirectPhoneChat
 } from '../../../../../../shared/agent-accounts/direct-profiles'
@@ -74,11 +74,17 @@ export const directModelsMethod = defineMethod({
           name: p.name,
           models: ids.map((model) => {
             const settings = directModelSettings(p, model)
+            const options = directOptions(p, agent, model)
+            const capabilities = directCapabilities(settings)
             return {
               model,
               alias: settings?.alias,
               favorite: settings?.favorite,
-              ...directCapabilities(settings)
+              ...capabilities,
+              context: options.context ?? capabilities.context,
+              efforts: options.efforts.length ? options.efforts : undefined,
+              canSetFast: options.fast || undefined,
+              canSetContext: options.context ? true : undefined
             }
           })
         }

@@ -1,10 +1,14 @@
-import { optionRow, DirectConfirmation } from './MobileNativeChatOptionHome'
+import { MobileDirectAgents } from './MobileDirectAgents'
+import { MobileDirectModelList } from './MobileDirectModelList'
+import { MobileDirectParameters, type MobileDirectModel } from './MobileDirectParameters'
+import { key, CHILD } from './mobile-direct-controls'
+import { MobileNativeChatOptionsHome, DirectConfirmation } from './MobileNativeChatOptionHome'
 import { useMobileDirectModels, type DirectTarget } from './use-mobile-direct-models'
 import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
 import { Clock } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { ListGroup, LIST_LEADING_INSET, SectionHeader } from '../../../../components/list/ListGroup'
+import { ListGroup, LIST_LEADING_INSET } from '../../../../components/list/ListGroup'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -46,10 +50,7 @@ import {
 } from './mobile-native-chat-permission-mode-icons'
 import type { MobileNativeChatSessionOptionsController } from './use-mobile-native-chat-session-options'
 import { sessionOptionPickerStylesSheet as stylesSheet } from './mobile-native-chat-session-option-picker-styles'
-import {
-  MobileNativeChatContextSection,
-  type MobileNativeChatContext
-} from '../../composer/commands/MobileNativeChatContextUsage'
+import type { MobileNativeChatContext } from '../../composer/commands/MobileNativeChatContextUsage'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -117,7 +118,8 @@ export function MobileNativeChatSessionOptionPickers({
       (d) =>
         d.id !== 'interactionMode' &&
         !(direct.selected && d.category === 'model') &&
-        !(direct.hideEffort && d.id === 'effort')
+        !(direct.hideEffort && d.id === 'effort') &&
+        !(direct.hideSpeed && (d.id === 'serviceTier' || d.id === 'fastMode'))
     )
   ]
 
@@ -141,6 +143,11 @@ export function MobileNativeChatSessionOptionPickers({
     (d) => d === activeDescriptor && d.category !== 'thought_level'
   )
   const confirmation = directView ? direct.confirmation : undefined
+  const [detail, setDetail] = useState<{ model: MobileDirectModel; chat: typeof direct.chat }>()
+  const edit = directView && detail && detail.chat === direct.chat ? detail.model : undefined
+  if (detail && (!directView || detail.chat !== direct.chat)) {
+    setDetail(undefined)
+  }
   const permissionView = !!activeDescriptor && activeDescriptor === permission
   // Decided on arriving at a page and kept through the close, so a listing landing mid-visit never swaps the sheet's layout.
   const page = presentation?.page ?? null
@@ -151,14 +158,10 @@ export function MobileNativeChatSessionOptionPickers({
   if (page !== null && page !== searchLayout.page && (homeView || activeDescriptor !== undefined)) {
     setSearchLayout({
       page,
-      search:
-        directView ||
-        (!!activeDescriptor && activeDescriptor === model && modelListNeedsSearch(model))
+      search: !!activeDescriptor && activeDescriptor === model && modelListNeedsSearch(model)
     })
   }
-  const searchSheet = !confirmation && (directView || searchLayout.search)
-  const modelSearchView =
-    searchSheet && activeDescriptor !== undefined && (directView || activeDescriptor === model)
+  const searchSheet = !confirmation && !edit && (directView || searchLayout.search)
   // Permission mode and structured picks apply to the next send, so only the rest lock mid-turn.
   const locksMidTurn = (descriptor: SessionOptionDescriptor | undefined): boolean =>
     descriptor !== undefined &&
@@ -168,11 +171,8 @@ export function MobileNativeChatSessionOptionPickers({
     (descriptor) =>
       !direct.controls.includes(descriptor) && descriptor !== model && descriptor !== permission
   )
-  const homeRows = [
-    ...direct.controls,
-    ...(model && !direct.controls.includes(model) ? [model] : []),
-    ...options
-  ]
+  const nativeModel = model && !direct.controls.includes(model) ? [model] : []
+  const homeRows = [...direct.controls, ...nativeModel, ...options]
   const showWorkingNotice =
     isWorking && (homeView ? homeRows.some(locksMidTurn) : locksMidTurn(activeDescriptor))
 
@@ -203,7 +203,7 @@ export function MobileNativeChatSessionOptionPickers({
   const permissionColor = permissionChoiceColor(colors, permissionValue)
   const permissionIcon = !model && permissionValue ? permissionModeIcon(permissionValue) : undefined
   const primary = model
-    ? nativeChatModelPillLabel(model, say)
+    ? [nativeChatModelPillLabel(model, say), direct.summary].filter(Boolean).join(' · ')
     : mobileSessionOptionSummaryValue((permission ?? options[0])!, t)
   const permissionDeferred = permission
     ? mobileDeferredPermissionSummary(permission, t)?.full
@@ -212,7 +212,6 @@ export function MobileNativeChatSessionOptionPickers({
   // The model pill names permission only to warn; a reported Full access also says it comes from the settings.
   const modelPermission = permissionDeferred ?? (permissionColor ? permissionReported : undefined)
   const secondary = (model && nativeChatOptionValuesLabel(options, say)) || null
-  // The pill shows only the model; its spoken name still carries effort and the permission it warns about.
   const modelValue = [primary, secondary, model && modelPermission].filter(Boolean).join(' ')
 
   const closePicker = (): void => onNavigate(null)
@@ -248,7 +247,6 @@ export function MobileNativeChatSessionOptionPickers({
       }
     })
   }
-  const compact = context?.onCompact
 
   return (
     <View style={styles.pillSlot}>
@@ -315,20 +313,49 @@ export function MobileNativeChatSessionOptionPickers({
                   ? {
                       onBack: {
                         label: t('common.back', 'Back'),
-                        onPress: confirmation?.cancel ?? goHome
+                        onPress:
+                          confirmation?.cancel ?? (edit ? () => setDetail(undefined) : goHome)
                       }
                     }
                   : {})}
-                trailing={{ label: t('common.done', 'Done'), onPress: closePicker }}
+                trailing={{
+                  label:
+                    edit && !confirmation ? t('common.cancel', 'Cancel') : t('common.done', 'Done'),
+                  onPress: closePicker
+                }}
               />
             </View>
             <View style={styles.pageTop} />
+            {homeView && directTarget ? (
+              <MobileDirectAgents
+                current={directTarget.agent}
+                close={closePicker}
+                disabled={busy || isWorking || !!directBlocked}
+              />
+            ) : null}
             {direct.notice ? <SessionOptionCaption>{direct.notice}</SessionOptionCaption> : null}
             {confirmation ? (
               <DirectConfirmation confirmation={confirmation} disabled={direct.disabled} />
+            ) : directView && direct.chat && activeDescriptor ? (
+              edit ? (
+                <MobileDirectParameters
+                  item={edit}
+                  selected={direct.chat.selected}
+                  disabled={direct.disabled}
+                  onApply={(params) => direct.select(activeDescriptor, key(edit), params)}
+                />
+              ) : (
+                <MobileDirectModelList
+                  chat={direct.chat}
+                  child={activeDescriptor.id === CHILD}
+                  disabled={direct.disabled}
+                  onSelect={(value) => direct.select(activeDescriptor, value)}
+                  onEdit={(model) => setDetail({ model, chat: direct.chat })}
+                />
+              )
             ) : activeDescriptor ? (
               <>
-                {modelSearchView ? (
+                {searchSheet && activeDescriptor === model ? (
                   <MobileNativeChatModelSearchList
                     model={activeDescriptor}
                     disabled={locked(activeDescriptor)}
@@ -370,49 +397,19 @@ export function MobileNativeChatSessionOptionPickers({
                 {reason ? <SessionOptionCaption>{reason}</SessionOptionCaption> : null}
               </>
             ) : (
-              <>
-                {homeRows.length > 0 ? (
-                  <ListGroup>
-                    {homeRows.flatMap((descriptor) =>
-                      optionRow(descriptor, locked, applyOption, onNavigate, t)
-                    )}
-                  </ListGroup>
-                ) : null}
-                {showWorkingNotice ? <SessionOptionLockCaption /> : null}
-                {permission ? (
-                  <>
-                    <SectionHeader
-                      title={t('chat.sessionOptionPickers.permissions', 'Permissions')}
-                    />
-                    <ListGroup separatorInset={LIST_LEADING_INSET}>
-                      {descriptorRowElements(
-                        {
-                          descriptor: permission,
-                          disabled: locked(permission),
-                          onSetOption: (value) => applyOption(permission, value),
-                          onInvokeAction: () => invokeAction(permission),
-                          choiceLeading: (value: string) => permissionChoiceLeading(colors, value)
-                        },
-                        t
-                      )}
-                    </ListGroup>
-                    {permissionDeferred ? (
-                      <SessionOptionCaption>{permissionDeferred}</SessionOptionCaption>
-                    ) : null}
-                  </>
-                ) : null}
-                <MobileNativeChatContextSection
-                  usage={context?.usage ?? null}
-                  {...(compact
-                    ? {
-                        onCompact: () => {
-                          closePicker()
-                          compact()
-                        }
-                      }
-                    : {})}
-                />
-              </>
+              <MobileNativeChatOptionsHome
+                {...{
+                  homeRows,
+                  locked,
+                  applyOption,
+                  onNavigate,
+                  showWorkingNotice,
+                  permission,
+                  invokeAction,
+                  context,
+                  closePicker
+                }}
+              />
             )}
           </View>
         ) : null}

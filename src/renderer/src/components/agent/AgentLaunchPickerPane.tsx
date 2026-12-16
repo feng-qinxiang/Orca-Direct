@@ -23,6 +23,7 @@ export function AgentLaunchPickerPane(
   props: AgentLaunchPickerDropdownProps & {
     leadingChoices?: readonly AgentPickerChoice[]
     entry: AgentPickerEntry
+    scoped?: boolean
     searchPick?: AgentPickerDraft
     /** Shows another agent's pane, for a search pick that keeps the dropdown open. */
     onShowAgent: (agent: Agent, picked?: AgentPickerDraft) => void
@@ -70,7 +71,7 @@ export function AgentLaunchPickerPane(
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
     setup.change(draft)
-    commit(close, close ? openSurface : undefined)
+    commit(close || !!props.scoped, close ? openSurface : undefined)
   }
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }
@@ -126,9 +127,12 @@ export function AgentLaunchPickerPane(
   const searchEntries = props.agentDisabledReason
     ? entries.filter((candidate) => !props.agentDisabledReason?.(candidate))
     : entries
-  const searchPlaceholder = props.agentDisabledReason
-    ? t('components.native-chat.composer.searchModels', 'Search models…')
-    : undefined
+  const { scoped } = props
+  const searchPlaceholder = scoped
+    ? t('agentPicker.searchAgentModels', 'Search {{agent}} models…', { agent: entry.label })
+    : props.agentDisabledReason
+      ? t('components.native-chat.composer.searchModels', 'Search models…')
+      : undefined
   return (
     <AgentLaunchSetupPanel
       {...{ entry, browseOnTab: props.browseOnTab, browsing }}
@@ -150,6 +154,7 @@ export function AgentLaunchPickerPane(
       density={props.variant === 'switcher' ? 'switcher' : 'model'}
       search={{
         entries: searchEntries,
+        modelsOnly: scoped,
         current: agent ? { agent, model: currentModel } : undefined,
         onPick: pickSearchResult,
         onPickAgent: pickAgent,

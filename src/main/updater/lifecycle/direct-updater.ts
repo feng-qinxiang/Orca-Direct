@@ -1,4 +1,4 @@
-import { app, shell, type BrowserWindow } from 'electron'
+import { app, type BrowserWindow } from 'electron'
 import type { ReleaseBuild } from '../../../shared/updater/release-channel'
 import type {
   InstallReadiness,
@@ -10,9 +10,25 @@ import { directReleaseStatus, fetchDirectRelease } from '../releases/direct-rele
 import { UpdaterSetup, type UpdaterSetupOptions } from './updater-setup'
 import { AUTO_UPDATE_CHECK_INTERVAL_MS, AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 
-// Direct publishes a locally signed ZIP and an unsigned installer. Never stage an upstream binary.
+import { fullAppWindows } from '../../window/app-window-registry'
+import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
+import { mainProcessState } from '../../startup/main-process-state'
+import {
+  clearInstalledDirectPackage,
+  prepareDirectInstall,
+  type DirectInstall
+} from './direct-install'
+import {
+  freezeWindowListForInstaller,
+  releaseSessionsForInstaller
+} from './updater-installer-session-release'
+import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
+import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-work'
+
+// Direct uses its own signed release manifest. Never stage an upstream binary.
 export class DirectUpdater extends UpdaterSetup {
   private request?: AbortController
+  private updating = false
   private manual = false
   private skipDelay = false
 
@@ -23,6 +39,11 @@ export class DirectUpdater extends UpdaterSetup {
     this.getUpdateDelayDays = opts?.getUpdateDelayDays ?? null
     this.persistLastUpdateCheckAt = opts?.setLastUpdateCheckAt ?? null
     this.updateInstallMode = opts?.installMode ?? 'interactive'
+    this.onBeforeQuitCleanup = opts?.onBeforeQuit ?? null
+    this.onBeforeQuitFailure = 'abort'
+    if (app.isPackaged && this.updateInstallMode === 'interactive') {
+      void clearInstalledDirectPackage()
+    }
     this.applyAutomaticUpdatesSetting()
   }
 
@@ -55,6 +76,9 @@ export class DirectUpdater extends UpdaterSetup {
   }
 
   private async checkDirect(manual: boolean, skipDelay = false): Promise<void> {
+    if (this.updating) {
+      return
+    }
     if (this.isTeamUpdatesDisabled()) {
       if (manual) {
         this.sendStatus({
@@ -86,6 +110,7 @@ export class DirectUpdater extends UpdaterSetup {
         this.getTeamUpdatePolicy?.()?.updateDelayDays ??
         (this.skipDelay ? 0 : (this.getUpdateDelayDays?.() ?? 0))
       const status = directReleaseStatus(data, app.getVersion(), days)
+      this.availableVersion = status.state === 'available' ? status.version : null
       this.sendStatus(
         status.state === 'not-available' ? { ...status, userInitiated: this.manual } : status
       )
@@ -115,20 +140,110 @@ export class DirectUpdater extends UpdaterSetup {
 
   override downloadUpdate(automatic = false): void {
     const status = this.currentStatus
+    const version = this.availableVersion
     if (
-      !automatic &&
-      status.state === 'available' &&
-      status.releaseUrl &&
-      !this.isTeamUpdatesDisabled()
+      automatic ||
+      this.updating ||
+      !version ||
+      !app.isPackaged ||
+      this.updateInstallMode !== 'interactive' ||
+      !(status.state === 'available' || (status.state === 'error' && status.retryable !== false)) ||
+      status.version !== version ||
+      this.holdUpdateForTeamPolicy(version, false)
     ) {
-      void shell.openExternal(status.releaseUrl).catch(() =>
-        this.sendStatus({
-          state: 'error',
-          userInitiated: true,
-          version: status.version,
-          message: 'Could not open the Orca Direct release page.'
-        })
-      )
+      return
+    }
+    this.updating = true
+    this.clearAutomaticUpdateTimers()
+    void this.installDirect(version)
+  }
+
+  private async installDirect(version: string): Promise<void> {
+    const progress = (percent: number) =>
+      this.sendStatus({ state: 'downloading', version, percent })
+    progress(0)
+    let prepared: DirectInstall | undefined
+    let failure:
+      | 'directDownloadFailed'
+      | 'automaticInstallCheckpointFailed'
+      | 'installerStartFailed'
+      | 'teamUpdatePolicy'
+      | 'directWorkBusy' = 'directDownloadFailed'
+    let holdMessage: string | undefined
+    const checkInstall = () => {
+      if (!this.allowsCurrentTeamUpdate(version)) {
+        failure = 'teamUpdatePolicy'
+        throw new Error('Direct update blocked by team policy')
+      }
+      holdMessage = wslMoveInstallHold()?.message
+      if (holdMessage || hasAutomaticInstallBlockingWork()) {
+        failure = 'directWorkBusy'
+        throw new Error('An active session would be interrupted')
+      }
+    }
+    try {
+      prepared = await prepareDirectInstall(version, progress)
+      checkInstall()
+      this.quitAndInstallInProgress = true
+      this.sendStatus({ state: 'downloaded', version, installing: true })
+      failure = 'automaticInstallCheckpointFailed'
+      const windows = fullAppWindows()
+      const cancellations: (() => void)[] = []
+      this.cancelRendererInstallPreparation = () => cancellations.forEach((cancel) => cancel())
+      for (const { window } of windows) {
+        const cancel = await prepareRendererForUpdate(window.webContents)
+        if (!cancel) {
+          throw new Error('Update checkpoint failed')
+        }
+        cancellations.push(cancel)
+      }
+      await this.runBeforeUpdateQuitCleanup()
+      const checkWindows = () => {
+        const current = fullAppWindows()
+        if (
+          mainProcessState.isQuitting ||
+          !windows.length ||
+          windows.length !== current.length ||
+          current.some((entry) => !windows.includes(entry))
+        ) {
+          failure = 'automaticInstallCheckpointFailed'
+          throw new Error('Windows changed while preparing Direct update')
+        }
+        checkInstall()
+      }
+      checkWindows()
+      failure = 'installerStartFailed'
+      await prepared.start(windows.map(({ window }) => window))
+      checkWindows()
+      freezeWindowListForInstaller()
+      this.quittingForUpdate = true
+      this.quitAndInstallNativeInvoked = true
+      this.commitInFlightInstall()
+      try {
+        releaseSessionsForInstaller()
+      } finally {
+        app.quit()
+      }
+    } catch {
+      if (!this.updateInstallCommitted) {
+        this.resetQuitForUpdateState()
+        this.sendStatus(
+          {
+            state: 'error',
+            userInitiated: true,
+            failurePhase: 'download',
+            version,
+            ...(holdMessage ? { message: holdMessage } : updaterCodedMessage(failure))
+          },
+          { force: true }
+        )
+      }
+    } finally {
+      if (!this.updateInstallCommitted) {
+        await prepared?.discard?.().catch(() => {})
+        this.updating = false
+        this.schedule(AUTO_UPDATE_CHECK_INTERVAL_MS)
+      }
     }
   }
 

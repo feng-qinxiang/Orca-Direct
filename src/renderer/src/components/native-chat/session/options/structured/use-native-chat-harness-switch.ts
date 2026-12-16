@@ -56,7 +56,8 @@ export type NativeChatHarnessSwitchControl = {
   switchTo: (
     agent: string,
     options?: Readonly<Record<string, string>>,
-    modelLabel?: string
+    modelLabel?: string,
+    direct?: StructuredAgentSessionTargetSelection['direct']
   ) => Promise<boolean>
   /** What each send carries while switching is released: the pick, or the chat's own agent. */
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -178,7 +179,8 @@ export function useNativeChatHarnessSwitch(args: {
     async (
       agent: string,
       options?: Readonly<Record<string, string>>,
-      modelLabel?: string
+      modelLabel?: string,
+      direct?: StructuredAgentSessionTargetSelection['direct']
     ): Promise<boolean> => {
       if (unavailable) {
         return agent === activeAgent
@@ -194,6 +196,7 @@ export function useNativeChatHarnessSwitch(args: {
               agent,
               ...(options ? { options } : {}),
               ...(modelLabel ? { modelLabel } : {}),
+              ...(direct !== undefined ? { direct } : {}),
               pickedFromAgent: activeAgent
             }
       if (!setNativeChatComposerTargetSelection(scopeKey, nextDraft)) {
@@ -210,8 +213,9 @@ export function useNativeChatHarnessSwitch(args: {
         target: nextDraft ?? null,
         pending: true
       })
-      const nextTargetSelection: StructuredAgentSessionTargetSelection | null =
-        agent === activeAgent ? null : { agent, ...(options ? { options } : {}) }
+      const nextTargetSelection: StructuredAgentSessionTargetSelection | null = nextDraft
+        ? sendableTargetSelection(nextDraft)
+        : null
       const accepted = await setStructuredSessionStagedTarget({
         target,
         sessionId,

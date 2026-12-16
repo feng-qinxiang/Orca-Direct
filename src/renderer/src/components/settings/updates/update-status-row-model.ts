@@ -1,3 +1,4 @@
+import { directVersion } from '../../../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
 
@@ -180,8 +181,10 @@ function getPrimaryModel(
       if (status.installing) {
         return {
           line: { kind: 'installing', version: status.version },
-          // Automatic installs restart on their own; a manual one keeps its pressed Restart.
-          action: status.automaticDownload ? act('none') : act('restart', true),
+          action:
+            status.automaticDownload || directVersion(status.version)
+              ? act('none')
+              : act('restart', true),
           details: null,
           notesVersion: null
         }
@@ -203,9 +206,11 @@ function getPrimaryModel(
       const action =
         stuck || status.retryable === false
           ? act('check', false, stuck)
-          : canRetryInstall
-            ? act('retry-install')
-            : act('retry-check')
+          : status.failurePhase === 'download' && directVersion(status.version)
+            ? act('download')
+            : canRetryInstall
+              ? act('retry-install')
+              : act('retry-check')
       if (status.installBlock) {
         return {
           line: { kind: 'install-blocked' },

@@ -62,7 +62,7 @@ it('places a known level as before', () => {
     kind: { type: 'select', choices: LEVELS, currentValue: 'medium' }
   })
   const { slider, shown, thumbHidden, fillHidden } = renderControl(descriptor)
-  expect(shown).toBe('Med')
+  expect(shown).toBe('Medium')
   expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
   expect(thumbHidden).toBe(false)
   expect(fillHidden).toBe(false)

@@ -1,3 +1,4 @@
+import type { TurnRoute } from '../../../native-chat/agent-session-timeline/direct-turn-metrics'
 import type { CodexProviderInvocationDeps } from './codex-provider-session-rename'
 import type { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
@@ -46,6 +47,7 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   /** Open on the chosen model to avoid a first-turn switch. */
   model?: string
   directProvider?: { model: string; modelProvider: string }
+  directMetrics?: TurnRoute
   /** Sealed child environment; envToDelete removes inherited keys. */
   env?: Record<string, string>
   envToDelete?: readonly string[]
@@ -246,6 +248,7 @@ export function requireLiveCodexSession(
 }
 
 export type CodexAcquisitionAttempt = {
+  directMetrics?: TurnRoute
   window: CodexAcquisitionWindow
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen

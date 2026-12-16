@@ -9,7 +9,8 @@ import {
   storedFailureFact,
   storedItemBody,
   storedMessageBody,
-  storedProviderHandle
+  storedProviderHandle,
+  storedTargetSelection
 } from './journal-storage-schema'
 import {
   storageVerdict,
@@ -37,7 +38,7 @@ const createEnvelope = () => ({
 const provenance = { ownerFence: value, executionOwner: value, echoOf: value }
 const legacyOptions = lazyZodSchema(() => z.record(z.string(), z.unknown()).optional())
 const targetSelection = lazyZodSchema(() =>
-  z.object({ agent: value, options: legacyOptions, permissionMode: value })
+  storedTargetSelection.extend({ agent: value, options: legacyOptions, permissionMode: value })
 )
 
 const createItemMutation = () => ({

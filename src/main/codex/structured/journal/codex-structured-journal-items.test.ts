@@ -19,12 +19,20 @@ import { CodexTurnFailures } from './codex-turn-failures'
 
 it('counts only contiguous primary output within a turn, including across resume and replay', () => {
   const outputs: (number | undefined)[] = []
+  const snapshots: unknown[] = []
   const translator = createCodexJournalTranslator({
     primaryThreadId: () => 'root',
+    turnRoute: () => ({
+      model: 'main',
+      provider: 'Test',
+      effort: 'high',
+      pricing: { input: 1, cache: 0.1, output: 3 }
+    }),
     sink: {
       appendItem: (_, body) => {
         if (body.kind === 'turn' && body.state === 'completed') {
           outputs.push(body.outputTokens)
+          snapshots.push(body.metrics)
         }
       },
       appendTombstone: () => {},
@@ -39,8 +47,14 @@ it('counts only contiguous primary output within a turn, including across resume
       {
         turnId,
         tokenUsage: {
-          total: { outputTokens: total },
-          last: { outputTokens: last, totalTokens: 12345, reasoningOutputTokens: 1 }
+          total: { outputTokens: total, inputTokens: total * 5, cachedInputTokens: total * 2 },
+          last: {
+            outputTokens: last,
+            inputTokens: last * 5,
+            cachedInputTokens: last * 2,
+            totalTokens: 12345,
+            reasoningOutputTokens: 1
+          }
         }
       },
       threadId
@@ -51,6 +65,16 @@ it('counts only contiguous primary output within a turn, including across resume
   step('resumed', 1100, 100)
   end('resumed')
   start('next')
+  send('item/started', { turnId: 'next', item: { type: 'agentMessage', id: 'reply', text: '' } })
+  translator.handle({
+    type: 'notification',
+    sessionId: 's',
+    threadId: 'root',
+    method: 'item/agentMessage/delta',
+    params: { turnId: 'next', itemId: 'reply', delta: 'a' },
+    observedAt: 42
+  })
+  send('item/completed', { turnId: 'next', item: { type: 'agentMessage', id: 'reply', text: 'a' } })
   step('next', 1140, 40)
   step('next', 1140, 40)
   step('next', 8800, 7660, 'worker')
@@ -62,6 +86,16 @@ it('counts only contiguous primary output within a turn, including across resume
   end('reset')
   translator.dispose()
   expect(outputs).toEqual([undefined, 70, undefined])
+  expect(snapshots[1]).toMatchObject({
+    model: 'main',
+    provider: 'Test',
+    effort: 'high',
+    firstTextAt: 42,
+    inputTokens: 350,
+    cachedTokens: 140,
+    estimatedUsd: 0.000434
+  })
+  expect(JSON.stringify(snapshots)).not.toContain('pricing')
 })
 
 it('keeps a reply whose item id a provider reuses in a later turn as its own row', () => {

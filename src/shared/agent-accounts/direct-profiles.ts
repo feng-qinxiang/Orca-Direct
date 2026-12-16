@@ -3,9 +3,10 @@ export const directAgents = {
   codex: { label: 'Codex', protocol: 'OpenAI Responses' },
   gemini: { label: 'Gemini CLI', protocol: 'Gemini' },
   opencode: { label: 'OpenCode', protocol: 'OpenAI Chat Completions' },
-  opencode2: { label: 'OpenCode 2', protocol: 'OpenAI Chat Completions' }
+  opencode2: { label: 'OpenCode 2', protocol: 'OpenAI Chat Completions' },
+  dsh: { label: 'DeepSeek Harness', protocol: 'OpenAI Chat Completions' }
 } as const
-export const directAgentIds = ['claude', 'codex', 'gemini', 'opencode', 'opencode2'] as const
+export const directAgentIds = ['claude', 'codex', 'gemini', 'opencode', 'opencode2', 'dsh'] as const
 export type DirectAgent = (typeof directAgentIds)[number]
 export type DirectCapabilities = {
   context?: number
@@ -24,11 +25,18 @@ export type DirectModelSettings = DirectCapabilities & {
   favorite?: boolean
   agents?: DirectAgent[]
   chatCompletions?: boolean
-  effort?: 'follow' | 'low' | 'medium' | 'high'
+  icon?: string
+  maxOutput?: number
+  pricing?: { input?: number; output?: number; cache?: number }
+  fast?: boolean
+  efforts?: DirectChatEffort[]
+  effort?: 'follow' | DirectChatEffort
 }
 export type DirectProfile = {
   id: string
   name: string
+  disabled?: boolean
+  icon?: string
   baseUrl: string
   auth: 'api-key' | 'bearer'
   chatCompletions?: boolean
@@ -76,18 +84,19 @@ export function directProtocol(
 }
 
 export function directModelAllowed(
-  profile: Pick<DirectProfile, 'agents' | 'modelSettings'>,
+  profile: Pick<DirectProfile, 'agents' | 'modelSettings' | 'disabled'>,
   tool: DirectAgent,
   id: string
 ): boolean {
   return (
+    !profile.disabled &&
     profile.agents.includes(tool) &&
     (directModelSettings(profile, id)?.agents?.includes(tool) ?? true)
   )
 }
 
 export function directModelsForTool(profile: DirectProfile, tool: DirectAgent): string[] {
-  if (!profile.agents.includes(tool)) {
+  if (profile.disabled || !profile.agents.includes(tool)) {
     return []
   }
   if (!profile.modelSettings) {
@@ -108,16 +117,33 @@ export function directUsesChat(
 }
 
 export type DirectSelection = { id: string; model: string }
-export const directEfforts = ['low', 'medium', 'high'] as const
+export const directEfforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 export type DirectChatEffort = (typeof directEfforts)[number]
+
+const effortLabels: Record<DirectChatEffort, string> = {
+  none: 'Disable',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'X-High',
+  max: 'Max'
+}
+
+export function directEffortLabel(value: string): string {
+  const key = directEfforts.find((level) => level === value.toLowerCase())
+  return key ? effortLabels[key] : value
+}
 export type DirectChatSelection = DirectSelection & {
   subagent?: DirectSelection
   effort?: DirectChatEffort
+  context?: number
+  fast?: boolean
 }
 export const directTasks = ['conversation-name', 'commit-message', 'polish'] as const
 export type DirectTask = (typeof directTasks)[number]
 export type DirectTaskModel = DirectSelection & { agent: DirectAgent }
 export type DirectState = {
+  recent?: Partial<Record<DirectAgent, DirectSelection | null>>
   tasks?: Partial<Record<DirectTask, DirectTaskModel>>
   profiles: DirectProfile[]
   bindings: Partial<Record<DirectAgent, DirectSelection>>
@@ -126,8 +152,10 @@ export type DirectDraft = Omit<DirectProfile, 'id'> & { id?: string; apiKey?: st
 export type DirectChat = {
   polish?: DirectTaskModel & { provider: string }
   profiles: DirectProfile[]
+  availableProfiles?: DirectProfile[]
   selected: DirectChatSelection | null
 }
+
 export type DirectChatChange = {
   expected: DirectChatSelection | null
   choice: DirectChatSelection | null
@@ -139,7 +167,14 @@ export type DirectPhoneChat = {
   profiles: {
     id: string
     name: string
-    models: (DirectCapabilities & { model: string; alias?: string; favorite?: boolean })[]
+    models: (DirectCapabilities & {
+      model: string
+      alias?: string
+      favorite?: boolean
+      efforts?: DirectChatEffort[]
+      canSetFast?: boolean
+      canSetContext?: boolean
+    })[]
   }[]
   hideEffort: boolean
   canSetEffort?: boolean
@@ -164,23 +199,8 @@ export function directChatPick(
   return { choice, destination, crossProvider: destination?.id !== previous?.id }
 }
 
-export function directEffort(
-  main: DirectProfile | null | undefined,
-  agent: DirectAgent,
-  model?: string,
-  override?: DirectChatEffort
-) {
-  const converted =
-    main && model && (agent === 'claude' || agent === 'codex') && directUsesChat(main, model)
-  const effort = converted ? (override ?? directModelSettings(main, model)?.effort) : undefined
-  return {
-    effort,
-    canSetEffort: Boolean(converted),
-    hideEffort: Boolean(converted && (effort ? effort !== 'follow' : agent === 'claude'))
-  }
-}
-
 export type DirectProfilesApi = {
+  onChanged?: (callback: () => void) => () => void
   onChatChanged?: (callback: (sessionId: string) => void) => () => void
   chat: (
     sessionId: string,
@@ -188,7 +208,10 @@ export type DirectProfilesApi = {
     change?: DirectChatChange
   ) => Promise<DirectChat | null>
   list: () => Promise<DirectState>
-  save: (draft: DirectDraft) => Promise<DirectState>
+  save: (draft: DirectDraft, expected?: DirectProfile) => Promise<DirectState>
+  setEnabled: (id: string, enabled: boolean) => Promise<DirectState>
+  reorder: (ids: string[]) => Promise<DirectState>
+  favorite: (id: string, model: string, value: boolean) => Promise<DirectState>
   remove: (id: string) => Promise<DirectState>
   select: (agent: DirectAgent, selection: DirectSelection | null) => Promise<DirectState>
   selectTask: (task: DirectTask, choice: DirectTaskModel | null) => Promise<DirectState>
