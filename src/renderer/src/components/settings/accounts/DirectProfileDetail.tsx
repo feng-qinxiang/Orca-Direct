@@ -79,9 +79,8 @@ export function DirectProfileDetail({
       setModels([...new Set([...data.models, ...found.map((item) => item.model)])].join('\n'))
     } catch (reason) {
       onError(reason)
-    } finally {
-      setLoading(false)
     }
+    setLoading(false)
   }
 
   const search = t('accounts.direct.search', 'Search providers or models')
